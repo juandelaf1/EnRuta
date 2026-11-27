@@ -23,10 +23,7 @@ services:
       - no-new-privileges:true
 
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: enruta-api:${ENRUTA_IMAGE_TAG:-staging}
+    image: ${ENRUTA_IMAGE:-juandelaf/case:enruta-latest}
     restart: unless-stopped
     environment:
       ENRUTA_ENV: ${ENRUTA_ENV:-staging}
@@ -68,10 +65,7 @@ services:
       retries: 5
 
   worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: enruta-api:${ENRUTA_IMAGE_TAG:-staging}
+    image: ${ENRUTA_IMAGE:-juandelaf/case:enruta-latest}
     restart: unless-stopped
     command: ["python", "-m", "src.workers.match_worker"]
     environment:

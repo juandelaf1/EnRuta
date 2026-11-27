@@ -21,8 +21,11 @@ Revisar mínimo:
 
 ## 3. Levantar stack
 ```bash
-docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --build
+docker compose --env-file .env.staging -f docker-compose.staging.yml pull
+docker compose --env-file .env.staging -f docker-compose.staging.yml up -d
 ```
+
+> Por defecto usa `ENRUTA_IMAGE=juandelaf/case:enruta-latest`. Para build local, reemplaza `image:` por `build:` en `api/worker` o usa una imagen propia.
 
 ## 4. Migraciones
 ```bash
