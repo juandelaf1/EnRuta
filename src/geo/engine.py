@@ -1,8 +1,12 @@
+import logging
 import math
-import requests
-from typing import Optional
+import os
 
-OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
+import requests
+
+OSRM_URL = os.getenv("OSRM_URL", "https://router.project-osrm.org/route/v1/driving")
+OSRM_TIMEOUT_S = float(os.getenv("OSRM_TIMEOUT_S", "10"))
+logger = logging.getLogger(__name__)
 
 
 def haversine(lat1, lon1, lat2, lon2):
@@ -15,11 +19,11 @@ def haversine(lat1, lon1, lat2, lon2):
     return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def osrm_route(lat1, lon1, lat2, lon2) -> Optional[dict]:
+def osrm_route(lat1, lon1, lat2, lon2) -> dict | None:
     """Consulta OSRM para distancia real en carretera y duración."""
     try:
         url = f"{OSRM_URL}/{lon1},{lat1};{lon2},{lat2}?overview=false"
-        r = requests.get(url, timeout=10)
+        r = requests.get(url, timeout=OSRM_TIMEOUT_S)
         if r.status_code == 200:
             data = r.json()
             if data.get("code") == "Ok" and data.get("routes"):
@@ -28,8 +32,9 @@ def osrm_route(lat1, lon1, lat2, lon2) -> Optional[dict]:
                     "distance_km": route["distance"] / 1000,
                     "duration_min": route["duration"] / 60,
                 }
-    except:
-        pass
+        logger.warning("OSRM non-ok response status=%s", r.status_code)
+    except Exception as exc:
+        logger.warning("OSRM request failed: %s", exc)
     return None
 
 

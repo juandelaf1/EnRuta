@@ -1,0 +1,16 @@
+{
+	# Configurar email ACME en despliegue real:
+	# email ops@example.com
+}
+
+{$ENRUTA_DOMAIN:localhost} {
+	encode gzip zstd
+
+	reverse_proxy api:8000
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

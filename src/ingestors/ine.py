@@ -1,7 +1,9 @@
-import requests
+
 import pandas as pd
-from pathlib import Path
+import requests
+
 from src.config import DATA_RAW, INE_API_BASE, INE_POBLACION_ID
+
 
 def download_poblacion_municipal(table_id=None):
     """

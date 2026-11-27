@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta, timezone
-from typing import Optional
-from jose import JWTError, jwt
 import os
+from datetime import UTC, datetime, timedelta
+
 import bcrypt
-from fastapi import HTTPException, status
+from fastapi import HTTPException
+from jose import JWTError, jwt
 from pydantic import BaseModel
+
 from src.database import get_connection
 
 SECRET_KEY = os.getenv("ENRUTA_SECRET_KEY", "enruta-secret-change-in-production")
@@ -21,9 +22,11 @@ class UserCreate(BaseModel):
     email: str
     password: str
     nombre: str
-    telefono: Optional[str] = ""
+    telefono: str | None = ""
     provincia_id: int = 0
     tipo: str = "transportista"  # transportista | productor | ambos
+
+ALLOWED_USER_TIPOS = {"transportista", "productor", "ambos", "admin"}
 
 
 class UserOut(BaseModel):
@@ -33,6 +36,7 @@ class UserOut(BaseModel):
     tipo: str
     telefono: str
     provincia_id: int
+    token_version: int = 0
 
 
 class UserInDB(UserOut):
@@ -49,12 +53,13 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(days=ACCESS_TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(UTC) + timedelta(days=ACCESS_TOKEN_EXPIRE_DAYS)
     to_encode.update({"exp": expire})
+    to_encode.setdefault("tv", 0)
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def decode_token(token: str) -> Optional[dict]:
+def decode_token(token: str) -> dict | None:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         return payload
@@ -62,46 +67,46 @@ def decode_token(token: str) -> Optional[dict]:
         return None
 
 
-def get_user_by_email(email: str) -> Optional[UserInDB]:
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id, email, nombre, tipo, telefono, provincia_id, password_hash FROM usuarios WHERE email = ?",
-        (email,)
-    ).fetchone()
+def get_user_by_email(email: str) -> UserInDB | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id, email, nombre, tipo, telefono, provincia_id, token_version, password_hash FROM usuarios WHERE email = ?",
+            (email,),
+        ).fetchone()
     if row:
         return UserInDB(**dict(row))
     return None
 
 
-def get_user_by_id(user_id: int) -> Optional[UserInDB]:
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id, email, nombre, tipo, telefono, provincia_id, password_hash FROM usuarios WHERE id = ?",
-        (user_id,)
-    ).fetchone()
+def get_user_by_id(user_id: int) -> UserInDB | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id, email, nombre, tipo, telefono, provincia_id, token_version, password_hash FROM usuarios WHERE id = ?",
+            (user_id,),
+        ).fetchone()
     if row:
         return UserInDB(**dict(row))
     return None
 
 
 def create_user(data: UserCreate) -> UserInDB:
-    conn = get_connection()
-    existing = conn.execute("SELECT id FROM usuarios WHERE email = ?", (data.email,)).fetchone()
-    if existing:
-        raise HTTPException(status_code=400, detail="Email ya registrado")
-
-    conn.execute(
-        "INSERT INTO usuarios (email, password_hash, nombre, telefono, provincia_id, tipo) VALUES (?, ?, ?, ?, ?, ?)",
-        (data.email, hash_password(data.password), data.nombre, data.telefono, data.provincia_id, data.tipo)
-    )
-    conn.commit()
+    if data.tipo not in {"transportista", "productor", "ambos"}:
+        raise HTTPException(status_code=400, detail="Tipo de usuario inválido")
+    with get_connection() as conn:
+        existing = conn.execute("SELECT id FROM usuarios WHERE email = ?", (data.email,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=400, detail="Email ya registrado")
+        conn.execute(
+            "INSERT INTO usuarios (email, password_hash, nombre, telefono, provincia_id, tipo) VALUES (?, ?, ?, ?, ?, ?)",
+            (data.email, hash_password(data.password), data.nombre, data.telefono, data.provincia_id, data.tipo),
+        )
     user = get_user_by_email(data.email)
     if not user:
         raise HTTPException(status_code=500, detail="Error creando usuario")
     return user
 
 
-def authenticate_user(email: str, password: str) -> Optional[UserInDB]:
+def authenticate_user(email: str, password: str) -> UserInDB | None:
     user = get_user_by_email(email)
     if not user:
         return None
@@ -110,11 +115,17 @@ def authenticate_user(email: str, password: str) -> Optional[UserInDB]:
     return user
 
 
-def get_current_user(token: str) -> Optional[UserInDB]:
+def get_current_user(token: str) -> UserInDB | None:
     payload = decode_token(token)
     if payload is None:
         return None
     user_id = payload.get("sub")
     if user_id is None:
         return None
-    return get_user_by_id(int(user_id))
+    user = get_user_by_id(int(user_id))
+    if user is None:
+        return None
+    token_tv = int(payload.get("tv", 0))
+    if token_tv != int(getattr(user, "token_version", 0) or 0):
+        return None
+    return user

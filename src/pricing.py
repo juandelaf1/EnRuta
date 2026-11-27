@@ -1,4 +1,5 @@
 import sys
+
 sys.path.insert(0, ".")
 
 TARIFA_TRADICIONAL_POR_KG_KM = 0.08

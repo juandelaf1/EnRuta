@@ -1,11 +1,11 @@
 """Convención de procedencia (P1). Ver docs/PROVENANCE_CONVENTION.md (raíz workspace)."""
 from __future__ import annotations
 
-from enum import Enum
-from typing import Any, Dict
+from enum import StrEnum
+from typing import Any
 
 
-class Procedencia(str, Enum):
+class Procedencia(StrEnum):
     OBSERVADO = "observado"
     ESTIMADO = "estimado"
     SINTETICO = "sintetico"  # alias de simulado
@@ -13,7 +13,7 @@ class Procedencia(str, Enum):
     MIXTO = "mixto"  # observado + estimado (p.ej. agregaciones)
 
 
-def tag(procedencia: str, **meta: Any) -> Dict[str, Any]:
+def tag(procedencia: str, **meta: Any) -> dict[str, Any]:
     """Etiqueta de procedencia portable para respuestas/artefactos."""
     out = {"procedencia": procedencia}
     out.update({k: v for k, v in meta.items() if v is not None})

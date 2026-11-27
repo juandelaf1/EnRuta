@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from fastapi import Request
 
 logger = logging.getLogger("enruta.audit")
@@ -13,7 +14,7 @@ logger = logging.getLogger("enruta.audit")
 def audit_integration(request: Request, contract_version: str, outcome: str = "ok", extra: dict | None = None):
     payload = {
         "event": "integration_call",
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "caller": getattr(request.state, "caller", "anonymous"),
         "correlation_id": request.headers.get("X-Correlation-Id") or request.headers.get("X-Request-Id") or "",
         "contract_version": contract_version,

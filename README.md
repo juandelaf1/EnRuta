@@ -50,6 +50,18 @@ python run.py dashboard  # http://127.0.0.1:8050
 ```
 > Clima vía SkyCast: `WeatherClient("skycast", base_url="http://127.0.0.1:8000/api/v1")`. Ver `docs/SKYCAST_INTEGRATION.md`.
 
+## Frontend (MVP profesional)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+- UI: `http://127.0.0.1:5173`
+- Proxy dev: `/api` -> `http://127.0.0.1:8000` (configurado en `frontend/vite.config.ts`)
+- Requiere API arrancada (`python run.py api`).
+
 ## Estructura
 ```text
 EnRuta/

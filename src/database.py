@@ -1,11 +1,18 @@
-import sqlite3
+from __future__ import annotations
+
+import os
+from contextlib import contextmanager
+from typing import Any
+
 import pandas as pd
-from pathlib import Path
-from src.config import DB_PATH
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Connection, Engine
 
-_conn: sqlite3.Connection | None = None
+from src.config import DATABASE_URL, DB_PATH
 
-SCHEMA = """
+_engine: Engine | None = None
+
+SCHEMA_SQLITE = """
 CREATE TABLE IF NOT EXISTS provincias (
     id INTEGER PRIMARY KEY, nombre TEXT NOT NULL,
     codigo TEXT UNIQUE NOT NULL, comunidad TEXT NOT NULL
@@ -47,6 +54,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     password_hash TEXT NOT NULL, nombre TEXT NOT NULL,
     telefono TEXT DEFAULT '', provincia_id INTEGER DEFAULT 0,
     tipo TEXT DEFAULT 'transportista',
+    token_version INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS reportes_climaticos (
@@ -65,25 +73,202 @@ CREATE TABLE IF NOT EXISTS matches (
     score REAL DEFAULT 0, estado TEXT DEFAULT 'pendiente',
     fecha_match TEXT DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS match_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    status TEXT NOT NULL DEFAULT 'queued',
+    scope TEXT NOT NULL DEFAULT 'global',
+    created_by INTEGER,
+    idempotency_key TEXT,
+    params_json TEXT DEFAULT '{}',
+    result_json TEXT,
+    error TEXT,
+    created_at TEXT DEFAULT (datetime('now')),
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_match_runs_status_created ON match_runs(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_match_runs_idempotency ON match_runs(idempotency_key);
 """
 
+
+def get_database_url() -> str:
+    return os.getenv("DATABASE_URL", DATABASE_URL)
+
+
+def is_sqlite(url: str | None = None) -> bool:
+    return (url or get_database_url()).startswith("sqlite")
+
+
+def get_engine() -> Engine:
+    global _engine
+    url = get_database_url()
+    if _engine is not None and getattr(_engine, "_enruta_url", None) == url:
+        return _engine
+    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    kwargs: dict[str, Any] = {"future": True, "pool_pre_ping": True, "connect_args": connect_args}
+    if not url.startswith("sqlite"):
+        kwargs["pool_size"] = int(os.getenv("ENRUTA_DB_POOL_SIZE", "5"))
+        kwargs["max_overflow"] = int(os.getenv("ENRUTA_DB_MAX_OVERFLOW", "10"))
+        kwargs["pool_timeout"] = int(os.getenv("ENRUTA_DB_POOL_TIMEOUT", "30"))
+        kwargs["pool_recycle"] = int(os.getenv("ENRUTA_DB_POOL_RECYCLE", "1800"))
+    _engine = create_engine(url, **kwargs)
+    _engine._enruta_url = url  # type: ignore[attr-defined]
+    return _engine
+
+
+class RowCompat:
+    """Row compatible con dict(row), row['col'] y row[0]."""
+
+    def __init__(self, mapping: dict[str, Any], values: tuple[Any, ...]):
+        self._mapping = mapping
+        self._values = values
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return self._mapping[key]
+
+    def __iter__(self):
+        return iter(self._mapping)
+
+    def keys(self):
+        return self._mapping.keys()
+
+    def items(self):
+        return self._mapping.items()
+
+    def values(self):
+        return self._mapping.values()
+
+    def get(self, key, default=None):
+        return self._mapping.get(key, default)
+
+    def __repr__(self):
+        return repr(self._mapping)
+
+    @property
+    def mapping(self):
+        return self._mapping
+
+
+class ResultCompat:
+    def __init__(self, result):
+        self._result = result
+
+    def fetchone(self):
+        row = self._result.fetchone()
+        if row is None:
+            return None
+        return RowCompat(dict(row._mapping), tuple(row))
+
+    def fetchall(self):
+        rows = self._result.fetchall()
+        return [RowCompat(dict(r._mapping), tuple(r)) for r in rows]
+
+    @property
+    def rowcount(self):
+        return self._result.rowcount
+
+
+def _convert_qmark(sql: str, dialect_name: str) -> str:
+    if dialect_name == "sqlite":
+        return sql
+    # Conversión simple ? -> %s para drivers postgres (psycopg).
+    return sql.replace("?", "%s")
+
+
+class DBConnWrapper:
+    """Compat wrapper: soporta API tipo sqlite3 usada en el código actual."""
+
+    def __init__(self, conn: Connection):
+        self._conn = conn
+        self.dialect_name = conn.dialect.name
+
+    def execute(self, sql: str, params: Any = None):
+        sql = _convert_qmark(sql, self.dialect_name)
+        result = self._conn.exec_driver_sql(sql, params or ())
+        return ResultCompat(result)
+
+    def executemany(self, sql: str, seq_of_params):
+        seq = list(seq_of_params)
+        if not seq:
+            return None
+        sql = _convert_qmark(sql, self.dialect_name)
+        return self._conn.exec_driver_sql(sql, seq)
+
+    def executescript(self, sql_script: str):
+        for stmt in [s.strip() for s in sql_script.split(";") if s.strip()]:
+            upper = stmt.upper()
+            if self.dialect_name != "sqlite" and upper.startswith("PRAGMA"):
+                continue
+            stmt = _convert_qmark(stmt, self.dialect_name)
+            self._conn.exec_driver_sql(stmt)
+        return None
+
+    def commit(self):
+        # Con engine.begin() el commit ocurre al salir del contexto.
+        return None
+
+    def rollback(self):
+        if self._conn.in_transaction():
+            self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+    @property
+    def raw(self) -> Connection:
+        return self._conn
+
+
+@contextmanager
 def get_connection():
+    engine = get_engine()
+    with engine.begin() as conn:
+        if is_sqlite(str(engine.url)):
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+            conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+        wrapper = DBConnWrapper(conn)
+        yield wrapper
+
+
+
+def _ensure_column(conn: DBConnWrapper, table: str, column: str, ddl_sqlite: str, ddl_pg: str) -> None:
+    try:
+        if conn.dialect_name == "sqlite":
+            cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+            if column not in cols:
+                conn.execute(ddl_sqlite)
+        else:
+            conn.execute(ddl_pg)
+    except Exception:
+        pass
+
+def init_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.executescript(SCHEMA)
-    conn.commit()
-    return conn
+    with get_connection() as conn:
+        if is_sqlite():
+            conn.executescript(SCHEMA_SQLITE)
+        else:
+            # Baseline mínimo para Postgres; migraciones Alembic deben tomar control.
+            conn.executescript(SCHEMA_SQLITE.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY").replace("datetime('now')", "CURRENT_TIMESTAMP"))
 
-def init_db():
-    get_connection()
+        _ensure_column(
+            conn,
+            "usuarios",
+            "token_version",
+            "ALTER TABLE usuarios ADD COLUMN token_version INTEGER DEFAULT 0",
+            "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 0",
+        )
 
-def write_df(df, table, if_exists="replace"):
-    conn = get_connection()
-    df.to_sql(table, conn, if_exists=if_exists, index=False)
-    conn.commit()
 
-def read_sql(query):
-    conn = get_connection()
-    return pd.read_sql_query(query, conn)
+def write_df(df: pd.DataFrame, table: str, if_exists: str = "replace") -> None:
+    engine = get_engine()
+    df.to_sql(table, engine, if_exists=if_exists, index=False)
+
+
+def read_sql(query: str, params=None) -> pd.DataFrame:
+    engine = get_engine()
+    query = _convert_qmark(query, engine.dialect.name)
+    with engine.connect() as conn:
+        return pd.read_sql_query(query, conn, params=params)

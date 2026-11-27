@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "EnRuta API",
-    "description": "Logística colaborativa rural + inteligencia climática",
+    "description": "Log?stica colaborativa rural + inteligencia clim?tica",
     "version": "0.1.0"
   },
   "paths": {
@@ -147,6 +147,29 @@
               "default": true,
               "title": "Activas"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
           }
         ],
         "responses": {
@@ -285,6 +308,29 @@
               "type": "boolean",
               "default": true,
               "title": "Activas"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           }
         ],
@@ -460,8 +506,118 @@
           "matches"
         ],
         "summary": "Run Matching",
-        "description": "Ejecuta el matching engine y devuelve resumen.",
+        "description": "Encola ejecución del matching engine (async, idempotente por scope/key).\n\nOperación sensible. En producción deshabilitada por defecto; habilitar con\nENRUTA_ENABLE_MATCH_RUN=true o usar usuario admin.",
         "operationId": "run_matching_matches_run_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MatchRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/matches/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "matches"
+        ],
+        "summary": "Get Match Run",
+        "operationId": "get_match_run_matches_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/matches/runs": {
+      "get": {
+        "tags": [
+          "matches"
+        ],
+        "summary": "List Match Runs",
+        "operationId": "list_match_runs_matches_runs_get",
         "parameters": [
           {
             "name": "authorization",
@@ -478,7 +634,13 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MatchRunResponse"
+                  },
+                  "title": "Response List Match Runs Matches Runs Get"
+                }
               }
             }
           },
@@ -550,7 +712,7 @@
           "matches"
         ],
         "summary": "Evaluate Matches",
-        "description": "Evaluación stateless (sin persistir): acoplamiento Poolar L1 / uso autónomo.\n\nRecibe ofertas+demandas y devuelve matches explicados (desvío, km, score, CO2 estimado,\nprocedencia). No modifica la base de datos. Auth: usuario (JWT) o m2m scope logistics:evaluate (D5).",
+        "description": "Evaluación stateless (sin persistir): acoplamiento Poolar L1 / uso autónomo.\n\nRecibe ofertas+demandas y devuelve matches explicados (desvío, km, score, CO2 estimado,\ncoste/ahorro desglosado estimado y, opcionalmente, clima/hazard por match).\nNo modifica la base de datos. Auth: usuario (JWT) o m2m scope logistics:evaluate (D5).",
         "operationId": "evaluate_matches_matches_evaluate_post",
         "parameters": [
           {
@@ -675,6 +837,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
               "default": 50,
               "title": "Limit"
             }
@@ -731,6 +895,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
               "default": 50,
               "title": "Limit"
             }
@@ -780,6 +946,22 @@
         }
       }
     },
+    "/ready": {
+      "get": {
+        "summary": "Ready",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/provincias": {
       "get": {
         "summary": "List Provincias",
@@ -809,38 +991,58 @@
         "properties": {
           "origen_localidad": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Origen Localidad"
           },
           "origen_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Origen Lat"
           },
           "origen_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Origen Lon"
           },
           "destino_localidad": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Destino Localidad"
           },
           "destino_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Destino Lat"
           },
           "destino_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Destino Lon"
           },
           "kg": {
             "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
             "title": "Kg"
           },
           "producto": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Producto"
           },
           "urgente": {
             "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
             "title": "Urgente",
             "default": 0
           }
@@ -1003,6 +1205,11 @@
               }
             ],
             "title": "Ahorro Eur"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "estimado (pricing_heuristico)"
           }
         },
         "type": "object",
@@ -1087,6 +1294,141 @@
             "type": "string",
             "title": "Procedencia",
             "default": "estimado (haversine*1.3, motor simulacion-sobre-base-real)"
+          },
+          "procedencia_detalle": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedencia Detalle"
+          },
+          "coste_enruta_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coste Enruta Eur"
+          },
+          "coste_tradicional_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coste Tradicional Eur"
+          },
+          "ahorro_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ahorro Eur"
+          },
+          "ahorro_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ahorro Pct"
+          },
+          "ingreso_transportista_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingreso Transportista Eur"
+          },
+          "weather_hazard": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weather Hazard"
+          },
+          "recomendacion_clima": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recomendacion Clima"
+          },
+          "weather_penalty_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weather Penalty Pct"
+          },
+          "weather_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weather Summary"
+          },
+          "weather_fuente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weather Fuente"
+          },
+          "weather_procedencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weather Procedencia"
           }
         },
         "type": "object",
@@ -1110,6 +1452,7 @@
               "$ref": "#/components/schemas/OfertaEval"
             },
             "type": "array",
+            "maxItems": 500,
             "title": "Ofertas"
           },
           "demandas": {
@@ -1117,29 +1460,37 @@
               "$ref": "#/components/schemas/DemandaEval"
             },
             "type": "array",
+            "maxItems": 500,
             "title": "Demandas"
           },
           "max_detour_pct": {
             "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Max Detour Pct",
             "default": 20
           },
           "max_detour_km": {
             "type": "number",
+            "maximum": 500.0,
+            "minimum": 0.0,
             "title": "Max Detour Km",
             "default": 50
           },
           "top_k": {
             "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 1.0,
             "title": "Top K",
             "default": 500
+          },
+          "include_weather": {
+            "type": "boolean",
+            "title": "Include Weather",
+            "default": false
           }
         },
         "type": "object",
-        "required": [
-          "ofertas",
-          "demandas"
-        ],
         "title": "MatchEvaluateRequest"
       },
       "MatchEvaluateResponse": {
@@ -1255,6 +1606,11 @@
               }
             ],
             "title": "Ingreso Transportista Eur"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "estimado (haversine*1.3, pricing_heuristico)"
           }
         },
         "type": "object",
@@ -1267,43 +1623,216 @@
         ],
         "title": "MatchResponse"
       },
+      "MatchRunRequest": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": "global"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "max_detour_pct": {
+            "type": "number",
+            "title": "Max Detour Pct",
+            "default": 20
+          },
+          "max_detour_km": {
+            "type": "number",
+            "title": "Max Detour Km",
+            "default": 50
+          },
+          "top_k": {
+            "type": "integer",
+            "title": "Top K",
+            "default": 2000
+          }
+        },
+        "type": "object",
+        "title": "MatchRunRequest"
+      },
+      "MatchRunResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "params_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params Json"
+          },
+          "result_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Json"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "scope"
+        ],
+        "title": "MatchRunResponse"
+      },
       "OfertaCreate": {
         "properties": {
           "origen_localidad": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Origen Localidad"
           },
           "origen_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Origen Lat"
           },
           "origen_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Origen Lon"
           },
           "destino_localidad": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Destino Localidad"
           },
           "destino_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Destino Lat"
           },
           "destino_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Destino Lon"
           },
           "fecha": {
             "type": "string",
+            "maxLength": 40,
             "title": "Fecha",
             "default": ""
           },
           "capacidad_disponible_kg": {
             "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
             "title": "Capacidad Disponible Kg"
           },
           "precio_sugerido": {
             "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
             "title": "Precio Sugerido",
             "default": 0
           }
@@ -1443,6 +1972,11 @@
               }
             ],
             "title": "Ingreso Estimado Eur"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "estimado (pricing_heuristico)"
           }
         },
         "type": "object",
@@ -1494,16 +2028,22 @@
         "properties": {
           "lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Lat"
           },
           "lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Lon"
           },
           "temperatura_c": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 80.0,
+                "minimum": -100.0
               },
               {
                 "type": "null"
@@ -1514,7 +2054,9 @@
           "precipitacion_mm_h": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 500.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -1525,7 +2067,9 @@
           "viento_kmh": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 500.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -1536,7 +2080,9 @@
           "visibilidad_km": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -1546,6 +2092,7 @@
           },
           "nota": {
             "type": "string",
+            "maxLength": 500,
             "title": "Nota",
             "default": ""
           }
@@ -1662,10 +2209,13 @@
         "properties": {
           "email": {
             "type": "string",
+            "format": "email",
             "title": "Email"
           },
           "password": {
             "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
             "title": "Password"
           }
         },
@@ -1680,21 +2230,26 @@
         "properties": {
           "email": {
             "type": "string",
+            "format": "email",
             "title": "Email"
           },
           "password": {
             "type": "string",
-            "minLength": 6,
+            "maxLength": 128,
+            "minLength": 8,
             "title": "Password"
           },
           "nombre": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Nombre"
           },
           "telefono": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 40
               },
               {
                 "type": "null"
@@ -1705,11 +2260,17 @@
           },
           "provincia_id": {
             "type": "integer",
+            "minimum": 0.0,
             "title": "Provincia Id",
             "default": 0
           },
           "tipo": {
             "type": "string",
+            "enum": [
+              "transportista",
+              "productor",
+              "ambos"
+            ],
             "title": "Tipo",
             "default": "transportista"
           }
@@ -1730,6 +2291,7 @@
           },
           "email": {
             "type": "string",
+            "format": "email",
             "title": "Email"
           },
           "nombre": {

@@ -1,7 +1,10 @@
 import sys
+
 sys.path.insert(0, ".")
-import pandas as pd
 import functools
+
+import pandas as pd
+
 from src.database import get_connection, read_sql
 from src.geo.engine import distancia_optima, haversine
 
@@ -157,8 +160,6 @@ def compute_matches(ofertas, demandas, max_detour_pct=20, max_detour_km=50, top_
 
 
 def match_all(max_detour_pct=20, max_detour_km=50, top_k=2000):
-    conn = get_connection()
-
     ofertas = read_sql("""
         SELECT o.*,
                COALESCE(t.nombre, u.nombre) as transportista,
@@ -182,17 +183,44 @@ def match_all(max_detour_pct=20, max_detour_km=50, top_k=2000):
     if ofertas.empty or demandas.empty:
         return pd.DataFrame()
 
-    df = compute_matches(ofertas, demandas, max_detour_pct=max_detour_pct, max_detour_km=max_detour_km, top_k=top_k, verbose=True)
-    if df.empty:
-        return df
+    df = compute_matches(
+        ofertas,
+        demandas,
+        max_detour_pct=max_detour_pct,
+        max_detour_km=max_detour_km,
+        top_k=top_k,
+        verbose=True,
+    )
 
-    conn.execute("DELETE FROM matches WHERE estado = 'pendiente'")
-    for _, row in df.iterrows():
-        conn.execute(
-            "INSERT INTO matches (oferta_id, demanda_id, ahorro_estimado, co2_evitado_kg, score) VALUES (?, ?, ?, ?, ?)",
-            (int(row["oferta_id"]), int(row["demanda_id"]), row["extra_km"], row["ahorro_co2_kg"], row["score"])
-        )
-    conn.commit()
+    oferta_ids = [int(x) for x in ofertas["id"].dropna().tolist()] if "id" in ofertas.columns else []
+    demanda_ids = [int(x) for x in demandas["id"].dropna().tolist()] if "id" in demandas.columns else []
+
+    with get_connection() as conn:
+        # Scope delete to active sets being recomputed, avoiding unrelated pending rows.
+        if oferta_ids:
+            placeholders = ",".join("?" for _ in oferta_ids)
+            conn.execute(
+                f"DELETE FROM matches WHERE estado = 'pendiente' AND oferta_id IN ({placeholders})",  # noqa: S608
+                oferta_ids,
+            )
+        if demanda_ids:
+            placeholders = ",".join("?" for _ in demanda_ids)
+            conn.execute(
+                f"DELETE FROM matches WHERE estado = 'pendiente' AND demanda_id IN ({placeholders})",  # noqa: S608
+                demanda_ids,
+            )
+        if not df.empty:
+            conn.executemany(
+                "INSERT INTO matches (oferta_id, demanda_id, ahorro_estimado, co2_evitado_kg, score) VALUES (?, ?, ?, ?, ?)",
+                [
+                    (int(row["oferta_id"]), int(row["demanda_id"]), row["extra_km"], row["ahorro_co2_kg"], row["score"])
+                    for _, row in df.iterrows()
+                ],
+            )
+
+    if df.empty:
+        _log(True, "[Match] No se encontraron matches (pending scope limpiado)")
+        return df
 
     print(f"[Match] {len(df)} matches (mejor score: {df.iloc[0]['score']})")
     return df

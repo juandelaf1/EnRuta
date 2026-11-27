@@ -1,19 +1,20 @@
 import sys
+
 sys.path.insert(0, ".")
 
-from src.database import init_db, get_connection, write_df
-from src.ingestors.provincias import PROVINCIAS
-from src.ingestors.municipios_data import get_municipios, MUNICIPIOS
 import pandas as pd
+
+from src.database import get_connection, init_db, write_df
+from src.ingestors.municipios_data import get_municipios
+from src.ingestors.provincias import PROVINCIAS
 
 
 def step1_provincias():
-    conn = get_connection()
-    conn.executemany(
-        "INSERT OR IGNORE INTO provincias (id, nombre, codigo, comunidad) VALUES (?, ?, ?, ?)",
-        PROVINCIAS
-    )
-    conn.commit()
+    with get_connection() as conn:
+        conn.executemany(
+            "INSERT INTO provincias (id, nombre, codigo, comunidad) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+            PROVINCIAS,
+        )
     print(f"[EnRuta] {len(PROVINCIAS)} provincias cargadas")
 
 
@@ -35,8 +36,13 @@ def step3_datos_sinteticos():
 
     TECH DEBT: sustituir o complementar con datos reales de MAPA/MITMA cuando exista fuente viable.
     """
-    conn = get_connection()
-    muns = pd.read_sql("SELECT * FROM municipios", conn)
+    with get_connection() as conn:
+        muns = pd.read_sql_query("SELECT * FROM municipios", conn.raw)
+        conn.executescript(
+            "PRAGMA foreign_keys=OFF; DELETE FROM matches; DELETE FROM demandas; "
+            "DELETE FROM ofertas; DELETE FROM transportistas; DELETE FROM productores; "
+            "PRAGMA foreign_keys=ON;"
+        )
 
     import random
     random.seed(42)
@@ -46,8 +52,6 @@ def step3_datos_sinteticos():
         "Aceite de oliva", "Vino", "Miel", "Conservas vegetales",
         "Legumbres", "Frutos secos", "Arroz", "Queso artesanal"
     ]
-    conn.executescript("PRAGMA foreign_keys=OFF; DELETE FROM matches; DELETE FROM demandas; DELETE FROM ofertas; DELETE FROM transportistas; DELETE FROM productores; PRAGMA foreign_keys=ON;")
-    conn.commit()
 
     pid = 0
     productores_rows = []

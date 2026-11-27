@@ -12,3 +12,15 @@ venv/
 .pytest_cache/
 .DS_Store
 Thumbs.db
+data/analytics/
+node_modules/
+frontend/dist/
+frontend/.env
+
+
+.env.staging
+.env.production
+
+.coverage
+htmlcov/
+.pytest_cache/

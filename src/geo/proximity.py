@@ -29,7 +29,7 @@ def _require_geopandas() -> None:
         raise RuntimeError("GeoPandas/Shapely no disponibles; instala geopandas, shapely, pyproj.")
 
 
-def points_gdf(records: list[dict[str, Any]], lat: str = "lat", lon: str = "lon") -> "gpd.GeoDataFrame":
+def points_gdf(records: list[dict[str, Any]], lat: str = "lat", lon: str = "lon") -> gpd.GeoDataFrame:
     """Crea un GeoDataFrame en WGS84 a partir de dicts con lat/lon."""
     _require_geopandas()
     if not records:

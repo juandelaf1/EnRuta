@@ -1,6 +1,7 @@
-from fastapi import Header, HTTPException, Request, status
-from src.api.auth import get_current_user, UserInDB
-from src.api.m2m import M2MCaller, verify_m2m
+from fastapi import Header, HTTPException, Request
+
+from src.api.auth import UserInDB, get_current_user
+from src.api.m2m import verify_m2m
 
 
 async def get_current_user_dep(authorization: str = Header(...)) -> UserInDB:

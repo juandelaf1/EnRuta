@@ -1,14 +1,17 @@
+import os
 import sys
+
 sys.path.insert(0, ".")
 import dash
-from dash import dcc, html, dash_table, callback
-from dash.dependencies import Input, Output
+import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-import pandas as pd
-from src.database import read_sql, get_connection
-from src.geo.engine import haversine
+from dash import callback, dash_table, dcc, html
+from dash.dependencies import Input, Output
+
 from src import pricing
+from src.database import read_sql
+from src.geo.engine import haversine
 
 app = dash.Dash(__name__, title="EnRuta", suppress_callback_exceptions=True)
 
@@ -213,11 +216,13 @@ def render_tab(tab, _):
 
     if tab == "matches":
         match_rows = []
+        total_ahorro_eur = 0.0
         for _, m in matches.iterrows():
             km_ruta = haversine(m["origen_lat"], m["origen_lon"], m["destino_lat"], m["destino_lon"]) * 1.3
             kg = float(m.get("kg", 0) or 0)
             extra = float(m.get("ahorro_estimado", 0) or 0)
             p = pricing.calcular_ahorro(kg, km_ruta, extra)
+            total_ahorro_eur += p["ahorro_eur"]
             match_rows.append({
                 "id": m["id"],
                 "ruta": f"{m['origen_localidad'][:12]} -> {m['destino_localidad'][:12]}",
@@ -232,9 +237,11 @@ def render_tab(tab, _):
                 "desvio_km": round(extra, 1),
             })
         df = pd.DataFrame(match_rows)
+        ahorro = round(total_ahorro_eur, 0)
+        co2 = round(matches["co2_evitado_kg"].sum(), 0) if not matches.empty else 0
 
         return html.Div([
-            html.H4(f"Total: {len(df)} matches | {ahorro:,} EUR ahorro | {co2:,} kg CO2",
+            html.H4(f"Total: {len(df)} matches | {ahorro:,.0f} EUR ahorro | {co2:,.0f} kg CO2",
                     style={"margin": "10px 0"}),
             dash_table.DataTable(
                 columns=[
@@ -301,5 +308,7 @@ def update_mapa(capas, _):
 
 
 if __name__ == "__main__":
-    print("[EnRuta] Dashboard en http://127.0.0.1:8050")
-    app.run(debug=True, port=8050)
+    debug = os.getenv("ENRUTA_DASH_DEBUG", "").lower() == "true"
+    port = int(os.getenv("ENRUTA_DASH_PORT", "8050"))
+    print(f"[EnRuta] Dashboard en http://127.0.0.1:{port} (debug={debug})")
+    app.run(debug=debug, host="127.0.0.1", port=port)

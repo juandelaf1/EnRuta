@@ -11,7 +11,7 @@ services:
     volumes:
       - ./data:/app/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=3)"]
       interval: 30s
       timeout: 5s
       start_period: 15s
@@ -26,7 +26,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-enruta_dev}
       POSTGRES_DB: enruta
     ports:
-      - "5433:5432"
+      - "5434:5432"
     volumes:
       - enruta_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -34,6 +34,35 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: enruta-redis
+    profiles: ["redis"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    build: .
+    container_name: enruta-worker
+    profiles: ["worker"]
+    command: ["python", "-m", "src.workers.match_worker"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/enruta.db}
+      ENRUTA_ENV: ${ENRUTA_ENV:-development}
+      ENRUTA_SECRET_KEY: ${ENRUTA_SECRET_KEY:-dev-secret}
+      ENRUTA_MATCH_RUN_MODE: worker
+      ENRUTA_MATCH_WORKER_POLL_SECONDS: ${ENRUTA_MATCH_WORKER_POLL_SECONDS:-5}
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      api:
+        condition: service_started
 
 volumes:
   enruta_pg_data:

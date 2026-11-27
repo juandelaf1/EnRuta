@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Optional, Set
 
 from fastapi import Header, HTTPException, Request
 
@@ -14,11 +13,11 @@ from fastapi import Header, HTTPException, Request
 @dataclass
 class M2MCaller:
     caller: str
-    scopes: Set[str]
+    scopes: set[str]
     key_id: str = ""
 
 
-def _load_keys() -> list[tuple[str, str, Set[str]]]:
+def _load_keys() -> list[tuple[str, str, set[str]]]:
     raw = os.getenv("ENRUTA_M2M_KEYS", "")
     keys = []
     for part in raw.split(";"):
@@ -36,7 +35,7 @@ def _load_keys() -> list[tuple[str, str, Set[str]]]:
     return keys
 
 
-def verify_m2m(secret: str, required_scope: Optional[str] = None) -> Optional[M2MCaller]:
+def verify_m2m(secret: str, required_scope: str | None = None) -> M2MCaller | None:
     if not secret:
         return None
     for caller, key, scopes in _load_keys():
@@ -51,8 +50,8 @@ async def get_m2m_caller(
     request: Request,
     x_api_key: str = Header("", alias="X-API-Key"),
     authorization: str = Header("", alias="Authorization"),
-    required_scope: Optional[str] = None,
-) -> Optional[M2MCaller]:
+    required_scope: str | None = None,
+) -> M2MCaller | None:
     # no exponer secretos: solo verificar
     candidate = (x_api_key or "").strip()
     if not candidate and authorization.startswith("Bearer "):

@@ -1,0 +1,98 @@
+# Despliegue single-VM (MVP/gratis). Requiere Docker + Docker Compose.
+# Uso: copiar .env.production (no commitear), luego:
+#   docker compose -f docker-compose.vm.yml up -d --build
+#
+# NOTA: la app usa SQLite actualmente. Para producción real multiusuario, migrar a Postgres gestionado.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: enruta-api:${ENRUTA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      ENRUTA_ENV: production
+      ENRUTA_SECRET_KEY: ${ENRUTA_SECRET_KEY:?set-in-secret-manager}
+      ENRUTA_CORS_ORIGINS: ${ENRUTA_CORS_ORIGINS:?https://tu-dominio}
+      ENRUTA_ENABLE_DOCS: ${ENRUTA_ENABLE_DOCS:-false}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
+      SKYCAST_URL: ${SKYCAST_URL:-}
+      OSRM_URL: ${OSRM_URL:-https://router.project-osrm.org/route/v1/driving}
+      OSRM_TIMEOUT_S: ${OSRM_TIMEOUT_S:-10}
+      OWM_TIMEOUT_S: ${OWM_TIMEOUT_S:-8}
+      SKYCAST_TIMEOUT_S: ${SKYCAST_TIMEOUT_S:-10}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      ENRUTA_M2M_KEYS: ${ENRUTA_M2M_KEYS:-}
+      ENRUTA_M2M_RATE_LIMIT: ${ENRUTA_M2M_RATE_LIMIT:-120/minute}
+      ENRUTA_AUTH_RATE_LIMIT: ${ENRUTA_AUTH_RATE_LIMIT:-10/minute}
+      ENRUTA_WRITE_RATE_LIMIT: ${ENRUTA_WRITE_RATE_LIMIT:-30/minute}
+      ENRUTA_ENABLE_MATCH_RUN: ${ENRUTA_ENABLE_MATCH_RUN:-false}
+      ENRUTA_MATCH_RUN_MODE: ${ENRUTA_MATCH_RUN_MODE:-worker}
+      ENRUTA_AUDIT_FILE: ${ENRUTA_AUDIT_FILE:-/app/data/audit/enruta-audit.jsonl}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.0}
+      ENRUTA_METRICS_ENABLED: ${ENRUTA_METRICS_ENABLED:-false}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/enruta.db}
+      ENRUTA_DB_POOL_SIZE: ${ENRUTA_DB_POOL_SIZE:-5}
+      ENRUTA_DB_MAX_OVERFLOW: ${ENRUTA_DB_MAX_OVERFLOW:-10}
+      ENRUTA_DB_POOL_TIMEOUT: ${ENRUTA_DB_POOL_TIMEOUT:-30}
+      ENRUTA_DB_POOL_RECYCLE: ${ENRUTA_DB_POOL_RECYCLE:-1800}
+    volumes:
+      - enruta_data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: enruta-api:${ENRUTA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    command: ["python", "-m", "src.workers.match_worker"]
+    environment:
+      ENRUTA_ENV: production
+      ENRUTA_SECRET_KEY: ${ENRUTA_SECRET_KEY:?set-in-secret-manager}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/enruta.db}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      ENRUTA_MATCH_WORKER_POLL_SECONDS: ${ENRUTA_MATCH_WORKER_POLL_SECONDS:-5}
+      ENRUTA_DB_POOL_SIZE: ${ENRUTA_DB_POOL_SIZE:-5}
+      ENRUTA_DB_MAX_OVERFLOW: ${ENRUTA_DB_MAX_OVERFLOW:-10}
+      ENRUTA_DB_POOL_TIMEOUT: ${ENRUTA_DB_POOL_TIMEOUT:-30}
+      ENRUTA_DB_POOL_RECYCLE: ${ENRUTA_DB_POOL_RECYCLE:-1800}
+    volumes:
+      - enruta_data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      ENRUTA_DOMAIN: ${ENRUTA_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  enruta_data:
+  caddy_data:
+  caddy_config:

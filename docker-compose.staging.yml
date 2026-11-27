@@ -1,0 +1,118 @@
+# Staging/VM con Postgres + worker + Caddy.
+# Uso:
+#   cp .env.staging.example .env.staging  # NO commitear
+#   docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --build
+#   docker compose --env-file .env.staging -f docker-compose.staging.yml exec api alembic upgrade head
+
+services:
+  postgis:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-enruta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set-in-env}
+      POSTGRES_DB: ${POSTGRES_DB:-enruta}
+    volumes:
+      - enruta_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-enruta} -d ${POSTGRES_DB:-enruta}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: enruta-api:${ENRUTA_IMAGE_TAG:-staging}
+    restart: unless-stopped
+    environment:
+      ENRUTA_ENV: ${ENRUTA_ENV:-staging}
+      ENRUTA_SECRET_KEY: ${ENRUTA_SECRET_KEY:?set-in-env}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-enruta}:${POSTGRES_PASSWORD:?set-in-env}@postgis:5432/${POSTGRES_DB:-enruta}
+      ENRUTA_CORS_ORIGINS: ${ENRUTA_CORS_ORIGINS:?set-in-env}
+      ENRUTA_ENABLE_DOCS: ${ENRUTA_ENABLE_DOCS:-false}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      ENRUTA_M2M_KEYS: ${ENRUTA_M2M_KEYS:-}
+      ENRUTA_M2M_RATE_LIMIT: ${ENRUTA_M2M_RATE_LIMIT:-120/minute}
+      ENRUTA_AUTH_RATE_LIMIT: ${ENRUTA_AUTH_RATE_LIMIT:-10/minute}
+      ENRUTA_WRITE_RATE_LIMIT: ${ENRUTA_WRITE_RATE_LIMIT:-30/minute}
+      ENRUTA_ENABLE_MATCH_RUN: ${ENRUTA_ENABLE_MATCH_RUN:-false}
+      ENRUTA_MATCH_RUN_MODE: ${ENRUTA_MATCH_RUN_MODE:-worker}
+      ENRUTA_AUDIT_FILE: ${ENRUTA_AUDIT_FILE:-/app/data/audit/enruta-audit.jsonl}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.0}
+      ENRUTA_METRICS_ENABLED: ${ENRUTA_METRICS_ENABLED:-false}
+      ENRUTA_DB_POOL_SIZE: ${ENRUTA_DB_POOL_SIZE:-5}
+      ENRUTA_DB_MAX_OVERFLOW: ${ENRUTA_DB_MAX_OVERFLOW:-10}
+      ENRUTA_DB_POOL_TIMEOUT: ${ENRUTA_DB_POOL_TIMEOUT:-30}
+      ENRUTA_DB_POOL_RECYCLE: ${ENRUTA_DB_POOL_RECYCLE:-1800}
+      SKYCAST_URL: ${SKYCAST_URL:-}
+      OSRM_URL: ${OSRM_URL:-https://router.project-osrm.org/route/v1/driving}
+    volumes:
+      - enruta_data:/app/data
+    depends_on:
+      postgis:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: enruta-api:${ENRUTA_IMAGE_TAG:-staging}
+    restart: unless-stopped
+    command: ["python", "-m", "src.workers.match_worker"]
+    environment:
+      ENRUTA_ENV: ${ENRUTA_ENV:-staging}
+      ENRUTA_SECRET_KEY: ${ENRUTA_SECRET_KEY:?set-in-env}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-enruta}:${POSTGRES_PASSWORD:?set-in-env}@postgis:5432/${POSTGRES_DB:-enruta}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      ENRUTA_MATCH_WORKER_POLL_SECONDS: ${ENRUTA_MATCH_WORKER_POLL_SECONDS:-5}
+      ENRUTA_DB_POOL_SIZE: ${ENRUTA_DB_POOL_SIZE:-5}
+      ENRUTA_DB_MAX_OVERFLOW: ${ENRUTA_DB_MAX_OVERFLOW:-10}
+      ENRUTA_DB_POOL_TIMEOUT: ${ENRUTA_DB_POOL_TIMEOUT:-30}
+      ENRUTA_DB_POOL_RECYCLE: ${ENRUTA_DB_POOL_RECYCLE:-1800}
+    volumes:
+      - enruta_data:/app/data
+    depends_on:
+      postgis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      ENRUTA_DOMAIN: ${ENRUTA_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  enruta_pg_data:
+  enruta_data:
+  caddy_data:
+  caddy_config:

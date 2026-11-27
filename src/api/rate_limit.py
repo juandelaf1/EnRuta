@@ -4,11 +4,10 @@ from __future__ import annotations
 import os
 import time
 from collections import defaultdict, deque
-from typing import Deque, Dict, Optional, Tuple
 
 from fastapi import HTTPException, Request
 
-_buckets: Dict[str, Deque[float]] = defaultdict(deque)
+_buckets: dict[str, deque[float]] = defaultdict(deque)
 _redis = None
 _redis_checked = False
 
@@ -31,7 +30,7 @@ def _get_redis():
     return _redis
 
 
-def _parse_limit(spec: str) -> Tuple[int, int]:
+def _parse_limit(spec: str) -> tuple[int, int]:
     try:
         n, per = spec.split("/", 1)
         n = int(n)
@@ -42,10 +41,9 @@ def _parse_limit(spec: str) -> Tuple[int, int]:
 
 
 def rate_limit(spec_env: str, default: str = "60/minute"):
-    spec = os.getenv(spec_env, default)
-    limit_n, window = _parse_limit(spec)
-
     async def _dep(request: Request):
+        spec = os.getenv(spec_env, default)
+        limit_n, window = _parse_limit(spec)
         caller = getattr(request.state, "caller", None) or (request.client.host if request.client else "unknown")
         key = f"rl:{spec_env}:{caller}"
         r = _get_redis()
@@ -69,4 +67,5 @@ def rate_limit(spec_env: str, default: str = "60/minute"):
         if len(q) >= limit_n:
             raise HTTPException(status_code=429, detail="rate_limit_exceeded")
         q.append(now)
+
     return _dep

@@ -26,14 +26,14 @@ Para acoplamiento con Poolar, estandarizar/estabilizar estas capacidades (compat
 
 ### 3.1 Calcular matches logísticos (núcleo delegable)
 - **Persistido (autónomo):** `POST /matches/run` (ejecuta `match_all(top_k=500)`, auth usuario) → resumen `{matches, mejor_score, co2_total_kg}`; `GET /matches` lista matches persistidos.
-- **Stateless (L1, implementado):** `POST /matches/evaluate` (`MatchEvaluateRequest` → `MatchEvaluateResponse`, `contract_version="logistics-l1/0.1"`). Acepta lotes de **demandas+ofertas** + opciones (`max_detour_pct|km`, `top_k`) y devuelve matches explicados **sin persistir**: `oferta_id, demanda_id, score, extra_km, detour_pct, ruta_original_km, ahorro_co2_kg, capacidad_usada_pct, fuente, ruta, producto, procedencia`. Núcleo: `src/matching/engine.compute_matches` (puro) + `geo/pricing`.
-- **Pendiente L1:** enriquecer con coste/ahorro desglosado y `recomendacion_clima/hazard` por match cuando se integre clima en evaluación; `contract_version`/`capabilities` en `/health`; auth m2m (D5).
+- **Stateless (L1, implementado):** `POST /matches/evaluate` (`MatchEvaluateRequest` → `MatchEvaluateResponse`, `contract_version="logistics-l1/0.1"`). Acepta lotes de **demandas+ofertas** + opciones (`max_detour_pct|km`, `top_k`, `include_weather`) y devuelve matches explicados **sin persistir**: `oferta_id, demanda_id, score, extra_km, detour_pct, ruta_original_km, ahorro_co2_kg, capacidad_usada_pct, coste/ahorro desglosado estimado, fuente, ruta, producto, procedencia`; con `include_weather=true` añade `weather_hazard/recomendacion_clima/weather_penalty_pct/summary/fuente/procedencia` por match (degradación por match si el proveedor falla). Núcleo: `src/matching/engine.compute_matches` (puro) + `geo/pricing` + `weather/client`.
+- **Pendiente L1:** endurecer semántica de procedencia/fuentes unificada cross-campo; definir adaptador Poolar (fuera de este repo).
 
 ### 3.2 Clima en ruta (ya integrable)
 - EnRuta consume SkyCast (`/api/v1/route-weather`); internamente `WeatherClient.get_route_weather` → `adjust_route_by_weather` (recomendación/penalización). Exponer/confirmar un endpoint de **riesgo climático por ruta** con el mismo shape (`hazard_level, duration_penalty_pct, summary, fuente, waypoints`) para que Poolar pueda adjuntarlo como evidencia.
 
 ### 3.3 Salud y metadatos
-- `GET /health` → `{status, version, service}`. Añadir (futuro) `capabilities`/`contract_version` y procedencia de datos (p.ej. `actores: simulados|reales`, fuente base municipal).
+- `GET /health` → `{status, version, service, contract_version, capabilities, data_provenance}`. `capabilities` declara `matches_evaluate_stateless`, `evaluate_cost_breakdown`, `evaluate_weather_optional`, `m2m_scopes`, etc. `data_provenance` declara procedencia operativa (actores sintéticos seed 42, base municipal real/curada, matching/coste/CO₂ estimados).
 
 ## 4. Propiedades del contrato
 - **Idempotencia:** la evaluación de matching sobre la misma entrada + opciones produce el mismo resultado (matching determinista dado el motor; OSRM/clima son dependencias externas — declarar `fuente/fecha`).
@@ -49,8 +49,8 @@ Para acoplamiento con Poolar, estandarizar/estabilizar estas capacidades (compat
 ## 6. Pasos de implementación (incrementales)
 1. **P2-doc (hecho):** fijar contrato y mapeo. 
 2. **Hecho (2026-11-08/09):** `POST /matches/evaluate` **stateless** (demandas+ofertas → matches explicados, `contract_version`, `procedencia`) reutilizando `compute_matches`/`geo/pricing`, sin romper `/matches/run`. SkyCast `route-weather` añade `contract_version`/`procedencia` (backward-compatible).
-3. Normalizar respuesta explicada (detour, costes, clima por match, procedencia/fuentes unificada) — parcial.
-4. Añadir `contract_version`/`capabilities` a `/health` (EnRuta, SkyCast).
+3. **Hecho (2026-11-26, este repo):** respuesta explicada de `/matches/evaluate` enriquecida con coste/ahorro desglosado estimado, clima/hazard opcional (`include_weather`, degradación por match) y `procedencia_detalle` por aspecto (ruta/co2/coste/matching/clima). Falta normalizar procedencia cross-campo en el resto de endpoints/contratos.
+4. **Hecho en EnRuta (2026-11-26):** `contract_version`/`capabilities` en `/health`. Pendiente espejo en SkyCast.
 5. Definir adaptador en Poolar (dominio `logistics`) que traduzca necesidad/capacidad ↔ demanda/oferta y consuma (2)-(4). **Sin duplicar** el motor.
 
-*Estado: L1 en progreso (pasos 1-2 parciales hechos, 2026-11-09).*
+*Estado: L1 avanzado en EnRuta (evaluate stateless + coste + clima opcional + health capabilities + m2m D5); falta adaptador Poolar y normalización final de procedencia.*

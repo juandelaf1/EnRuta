@@ -1,8 +1,10 @@
 """Tests m2m (D5) para endpoints de integración."""
 import sys
+
 sys.path.insert(0, ".")
 
 from fastapi.testclient import TestClient
+
 from src.api.main import app
 
 client = TestClient(app)

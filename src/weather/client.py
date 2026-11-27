@@ -11,12 +11,14 @@ Usage:
     ruta = weather.get_route_weather(lat1, lon1, lat2, lon2)
     print(ruta.hazard_level)
 """
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Optional, List
+
 import requests
-import math
-import time
+
+OWM_TIMEOUT_S = float(os.getenv("OWM_TIMEOUT_S", "8"))
+SKYCAST_TIMEOUT_S = float(os.getenv("SKYCAST_TIMEOUT_S", "10"))
 
 
 # ---------------------------------------------------------------------------
@@ -27,15 +29,15 @@ import time
 class PointWeather:
     lat: float
     lon: float
-    temperatura_c: Optional[float] = None
-    precipitacion_mm_h: Optional[float] = None
-    viento_kmh: Optional[float] = None
-    visibilidad_km: Optional[float] = None
+    temperatura_c: float | None = None
+    precipitacion_mm_h: float | None = None
+    viento_kmh: float | None = None
+    visibilidad_km: float | None = None
     alerta: str = "verde"        # verde / amarillo / naranja / rojo
     alerta_desc: str = ""
     fuente: str = "unknown"
-    timestamp: Optional[str] = None
-    procedencia: Optional[str] = None  # tolera campos de contrato (SkyCast)
+    timestamp: str | None = None
+    procedencia: str | None = None  # tolera campos de contrato (SkyCast)
 
     @classmethod
     def from_dict(cls, d: dict) -> "PointWeather":
@@ -46,7 +48,7 @@ class PointWeather:
 @dataclass
 class RouteWeather:
     """Weather conditions along a route, sampled at key waypoints."""
-    waypoints: List[PointWeather] = field(default_factory=list)
+    waypoints: list[PointWeather] = field(default_factory=list)
     hazard_level: str = "verde"          # overall route hazard: aggregate of waypoints
     duration_penalty_pct: float = 0.0   # extra time % due to weather
     co2_penalty_pct: float = 0.0        # extra fuel / CO2 % due to headwind / rain
@@ -86,7 +88,7 @@ class WeatherProvider(ABC):
 
         return self._aggregate(waypoints)
 
-    def _aggregate(self, waypoints: List[PointWeather]) -> RouteWeather:
+    def _aggregate(self, waypoints: list[PointWeather]) -> RouteWeather:
         levels = {"verde": 0, "amarillo": 1, "naranja": 2, "rojo": 3}
         nombres = {0: "verde", 1: "amarillo", 2: "naranja", 3: "rojo"}
         max_level = 0
@@ -154,7 +156,7 @@ class OWMProvider(WeatherProvider):
                 "appid": self._api_key,
                 "units": "metric",
                 "lang": "es",
-            }, timeout=8)
+            }, timeout=OWM_TIMEOUT_S)
             if r.status_code == 200:
                 data = r.json()
                 main = data.get("main", {})
@@ -250,7 +252,7 @@ class SkyCastProvider(WeatherProvider):
                 "origen_lat": lat1, "origen_lon": lon1,
                 "destino_lat": lat2, "destino_lon": lon2,
                 "num_samples": num_samples,
-            }, headers=headers, timeout=10)
+            }, headers=headers, timeout=SKYCAST_TIMEOUT_S)
             if r.status_code == 200:
                 data = r.json()
                 waypoints = [PointWeather.from_dict(w) for w in data.get("waypoints", [])]
