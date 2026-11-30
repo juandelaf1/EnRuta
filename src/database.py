@@ -38,7 +38,11 @@ CREATE TABLE IF NOT EXISTS ofertas (
     origen_localidad TEXT, origen_lat REAL, origen_lon REAL,
     destino_localidad TEXT, destino_lat REAL, destino_lon REAL,
     fecha TEXT, capacidad_disponible_kg REAL,
-    precio_sugerido REAL, activa INTEGER DEFAULT 1
+    precio_sugerido REAL, activa INTEGER DEFAULT 1,
+    procedencia_tipo TEXT DEFAULT 'estimado',
+    source_id INTEGER,
+    observed_at TEXT,
+    model_version TEXT
 );
 CREATE TABLE IF NOT EXISTS demandas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,7 +50,11 @@ CREATE TABLE IF NOT EXISTS demandas (
     origen_localidad TEXT, origen_lat REAL, origen_lon REAL,
     destino_localidad TEXT, destino_lat REAL, destino_lon REAL,
     kg REAL, producto TEXT, urgente INTEGER DEFAULT 0,
-    activa INTEGER DEFAULT 1
+    activa INTEGER DEFAULT 1,
+    procedencia_tipo TEXT DEFAULT 'estimado',
+    source_id INTEGER,
+    observed_at TEXT,
+    model_version TEXT
 );
 CREATE TABLE IF NOT EXISTS usuarios (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -71,7 +79,15 @@ CREATE TABLE IF NOT EXISTS matches (
     oferta_id INTEGER, demanda_id INTEGER,
     ahorro_estimado REAL, co2_evitado_kg REAL,
     score REAL DEFAULT 0, estado TEXT DEFAULT 'pendiente',
-    fecha_match TEXT DEFAULT (datetime('now'))
+    fecha_match TEXT DEFAULT (datetime('now')),
+    procedencia_tipo TEXT DEFAULT 'estimado',
+    source_id INTEGER,
+    observed_at TEXT,
+    model_version TEXT,
+    status_updated_at TEXT,
+    accepted_at TEXT,
+    delivered_at TEXT,
+    cancelled_at TEXT
 );
 CREATE TABLE IF NOT EXISTS match_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,6 +104,54 @@ CREATE TABLE IF NOT EXISTS match_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_match_runs_status_created ON match_runs(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_match_runs_idempotency ON match_runs(idempotency_key);
+CREATE TABLE IF NOT EXISTS data_sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_key TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'externo',
+    url TEXT,
+    metadata_json TEXT DEFAULT '{}',
+    created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS entity_provenance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    procedencia_tipo TEXT NOT NULL DEFAULT 'estimado',
+    source_id INTEGER,
+    source_record_id TEXT,
+    source_url TEXT,
+    observed_at TEXT,
+    model_version TEXT,
+    calibration_ref TEXT,
+    calibration_params_json TEXT,
+    retrieved_at TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_entity_provenance_entity ON entity_provenance(entity_type, entity_id);
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT DEFAULT (datetime('now')),
+    actor_id INTEGER,
+    actor_type TEXT,
+    event TEXT NOT NULL,
+    entity_type TEXT,
+    entity_id INTEGER,
+    correlation_id TEXT,
+    payload_json TEXT DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_ts ON audit_log(ts);
+CREATE TABLE IF NOT EXISTS match_status_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    match_id INTEGER NOT NULL,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    actor_id INTEGER,
+    correlation_id TEXT,
+    ts TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_match_status_history_match ON match_status_history(match_id, ts);
 """
 
 
@@ -194,7 +258,10 @@ class DBConnWrapper:
         if not seq:
             return None
         sql = _convert_qmark(sql, self.dialect_name)
-        return self._conn.exec_driver_sql(sql, seq)
+        result = None
+        for params in seq:
+            result = self._conn.exec_driver_sql(sql, params)
+        return result
 
     def executescript(self, sql_script: str):
         for stmt in [s.strip() for s in sql_script.split(";") if s.strip()]:
@@ -260,6 +327,13 @@ def init_db() -> None:
             "ALTER TABLE usuarios ADD COLUMN token_version INTEGER DEFAULT 0",
             "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 0",
         )
+        for table, default_tipo in (("ofertas", "estimado"), ("demandas", "estimado"), ("matches", "estimado")):
+            _ensure_column(conn, table, "procedencia_tipo", f"ALTER TABLE {table} ADD COLUMN procedencia_tipo TEXT DEFAULT '{default_tipo}'", f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS procedencia_tipo TEXT DEFAULT '{default_tipo}'")
+            _ensure_column(conn, table, "source_id", f"ALTER TABLE {table} ADD COLUMN source_id INTEGER", f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS source_id INTEGER")
+            _ensure_column(conn, table, "observed_at", f"ALTER TABLE {table} ADD COLUMN observed_at TEXT", f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS observed_at TEXT")
+            _ensure_column(conn, table, "model_version", f"ALTER TABLE {table} ADD COLUMN model_version TEXT", f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS model_version TEXT")
+        for col in ("status_updated_at","accepted_at","delivered_at","cancelled_at"):
+            _ensure_column(conn, "matches", col, f"ALTER TABLE matches ADD COLUMN {col} TEXT", f"ALTER TABLE matches ADD COLUMN IF NOT EXISTS {col} TEXT")
 
 
 def write_df(df: pd.DataFrame, table: str, if_exists: str = "replace") -> None:

@@ -146,3 +146,86 @@ def test_get_oferta_nonexistent_returns_404():
     """GET /ofertas/{id} inexistente devuelve 404."""
     response = client.get("/ofertas/99999")
     assert response.status_code == 404
+
+def test_accept_match_requires_participant(token_productor, token_transportista):
+    """Un usuario ajeno no puede aceptar un match de otros."""
+    from src.database import get_connection
+    h_prod = {"Authorization": f"Bearer {token_productor}"}
+    h_trans = {"Authorization": f"Bearer {token_transportista}"}
+    d = client.post("/demandas", json={
+        "origen_localidad": "A", "origen_lat": 40.0, "origen_lon": -3.0,
+        "destino_localidad": "B", "destino_lat": 41.0, "destino_lon": -1.0,
+        "kg": 100, "producto": "Prueba", "urgente": 0,
+    }, headers=h_prod)
+    o = client.post("/ofertas", json={
+        "origen_localidad": "A", "origen_lat": 40.0, "origen_lon": -3.0,
+        "destino_localidad": "B", "destino_lat": 41.0, "destino_lon": -1.0,
+        "fecha": "2026-06-01", "capacidad_disponible_kg": 1000, "precio_sugerido": 50,
+    }, headers=h_trans)
+    assert d.status_code in (200, 201)
+    assert o.status_code in (200, 201)
+    demanda_id = d.json()["id"]
+    oferta_id = o.json()["id"]
+    with get_connection() as conn:
+        row = conn.execute(
+            "INSERT INTO matches (oferta_id, demanda_id, ahorro_estimado, co2_evitado_kg, score, estado) VALUES (?,?,?,?,?,?) RETURNING id",
+            (oferta_id, demanda_id, 1.0, 1.0, 50.0, "pendiente"),
+        ).fetchone()
+        match_id = dict(row)["id"]
+
+    _buckets.clear()
+    r = client.post("/auth/register", json={
+        "email": "intruso-idor@example.com", "password": "test12345", "nombre": "Intruso",
+        "tipo": "productor", "provincia_id": 28, "telefono": "",
+    })
+    if r.status_code != 200:
+        r = client.post("/auth/login", json={"email": "intruso-idor@example.com", "password": "test12345"})
+    h_intruso = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    resp = client.post(f"/matches/{match_id}/accept", headers=h_intruso)
+    assert resp.status_code == 403
+
+
+def test_public_ofertas_hide_sensitive_fields(token_transportista, monkeypatch):
+    """Endpoint publico de descubrimiento no expone propietario ni coordenadas exactas."""
+    monkeypatch.setattr("src.api.routes.ofertas.enqueue_match_run", lambda **kw: {"id": 0})
+    headers = {"Authorization": f"Bearer {token_transportista}"}
+    r = client.post("/ofertas", json={
+        "origen_localidad": "Sevilla", "origen_lat": 37.3886303, "origen_lon": -5.9953403,
+        "destino_localidad": "Madrid", "destino_lat": 40.4167754, "destino_lon": -3.7037902,
+        "fecha": "2026-06-01", "capacidad_disponible_kg": 500, "precio_sugerido": 100,
+    }, headers=headers)
+    assert r.status_code in (200, 201)
+    pub = client.get("/ofertas/public", params={"limit": 200})
+    assert pub.status_code == 200
+    items = pub.json()
+    match = [x for x in items if x["id"] == r.json()["id"]]
+    assert match, "oferta creada debe aparecer en listado publico"
+    item = match[0]
+    assert "transportista_id" not in item
+    assert "origen_lat" not in item
+    assert "origen_lon" not in item
+    assert item["origen_lat_aprox"] == round(37.3886303, 2)
+    assert item["origen_lon_aprox"] == round(-5.9953403, 2)
+
+
+def test_public_demandas_hide_sensitive_fields(token_productor, monkeypatch):
+    """Endpoint publico de descubrimiento no expone propietario ni coordenadas exactas."""
+    monkeypatch.setattr("src.api.routes.demandas.enqueue_match_run", lambda **kw: {"id": 0})
+    headers = {"Authorization": f"Bearer {token_productor}"}
+    r = client.post("/demandas", json={
+        "origen_localidad": "Sevilla", "origen_lat": 37.3886303, "origen_lon": -5.9953403,
+        "destino_localidad": "Madrid", "destino_lat": 40.4167754, "destino_lon": -3.7037902,
+        "kg": 300, "producto": "Naranjas", "urgente": 0,
+    }, headers=headers)
+    assert r.status_code in (200, 201)
+    pub = client.get("/demandas/public", params={"limit": 200})
+    assert pub.status_code == 200
+    items = pub.json()
+    match = [x for x in items if x["id"] == r.json()["id"]]
+    assert match, "demanda creada debe aparecer en listado publico"
+    item = match[0]
+    assert "productor_id" not in item
+    assert "origen_lat" not in item
+    assert "origen_lon" not in item
+    assert item["origen_lat_aprox"] == round(37.3886303, 2)
+    assert item["origen_lon_aprox"] == round(-5.9953403, 2)

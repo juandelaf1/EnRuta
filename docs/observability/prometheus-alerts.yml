@@ -1,0 +1,40 @@
+groups:
+  - name: enruta-api
+    rules:
+      - alert: EnRutaApiDown
+        expr: up{job="enruta-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "EnRuta API down"
+          description: "No scrape targets up for enruta-api."
+
+      - alert: EnRutaHigh5xxRate
+        expr: |
+          sum(rate(http_requests_total{job="enruta-api",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{job="enruta-api"}[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "EnRuta 5xx rate > 5%"
+
+      - alert: EnRutaEvaluateLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="enruta-api",handler="/matches/evaluate"}[10m])) by (le)) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "EnRuta /matches/evaluate p95 > 2s"
+
+      - alert: EnRutaReadyFailing
+        expr: probe_success{job="enruta-ready"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "EnRuta /ready failing"

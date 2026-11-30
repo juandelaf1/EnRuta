@@ -1,0 +1,34 @@
+{
+  "max_detour_pct": 15,
+  "max_detour_km": 30,
+  "top_k": 50,
+  "include_weather": false,
+  "ofertas": [
+    {
+      "id": 101,
+      "origen_localidad": "Madrid",
+      "origen_lat": 40.4168,
+      "origen_lon": -3.7038,
+      "destino_localidad": "Barcelona",
+      "destino_lat": 41.3874,
+      "destino_lon": 2.1686,
+      "capacidad_disponible_kg": 1200,
+      "transportista": "T-101"
+    }
+  ],
+  "demandas": [
+    {
+      "id": 501,
+      "origen_localidad": "Alcalá de Henares",
+      "origen_lat": 40.4818,
+      "origen_lon": -3.3641,
+      "destino_localidad": "Igualada",
+      "destino_lat": 41.5796,
+      "destino_lon": 1.6172,
+      "kg": 300,
+      "producto": "naranjas",
+      "productor": "P-501",
+      "urgente": 0
+    }
+  ]
+}

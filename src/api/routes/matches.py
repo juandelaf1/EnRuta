@@ -4,7 +4,7 @@ import os
 import pandas as pd
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
 from src import pricing
 from src.api.audit import audit_integration
@@ -17,22 +17,34 @@ from src.api.models import (
     MatchResponse,
     MatchRunRequest,
     MatchRunResponse,
+    MatchStatusUpdate,
 )
 from src.api.rate_limit import rate_limit
 from src.database import get_connection
 from src.geo.engine import haversine
 from src.matching.engine import compute_matches
-from src.matching.jobs import execute_match_run, utc_now
+from src.matching.jobs import enqueue_match_run
 from src.weather.client import WeatherClient
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
 
 @router.get("", response_model=list[MatchResponse])
-def list_matches(user: UserInDB = Depends(get_current_user_dep)):
+def list_matches(
+    user: UserInDB = Depends(get_current_user_dep),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    procedencia_tipo: str | None = Query(default=None, max_length=40),
+):
     with get_connection() as conn:
+        where = "(o.transportista_id = ? OR d.productor_id = ?)"
+        params: list = [user.id, user.id]
+        if procedencia_tipo:
+            where += " AND m.procedencia_tipo = ?"
+            params.append(procedencia_tipo)
+        params.extend([limit, offset])
         rows = conn.execute(
-            """SELECT m.*, o.activa as oferta_activa, d.activa as demanda_activa,
+            f"""SELECT m.*, o.activa as oferta_activa, d.activa as demanda_activa,
                       o.origen_lat as o_lat, o.origen_lon as o_lon,
                       o.destino_lat as d_lat, o.destino_lon as d_lon,
                       d.kg, d.origen_lat as do_lat, d.origen_lon as do_lon,
@@ -40,9 +52,9 @@ def list_matches(user: UserInDB = Depends(get_current_user_dep)):
                FROM matches m
                JOIN ofertas o ON m.oferta_id = o.id
                JOIN demandas d ON m.demanda_id = d.id
-               WHERE (o.transportista_id = ? OR d.productor_id = ?)
-               ORDER BY m.id DESC LIMIT 50""",
-            (user.id, user.id),
+               WHERE {where}
+               ORDER BY m.id DESC LIMIT ? OFFSET ?""",
+            tuple(params),
         ).fetchall()
     result = []
     for r in rows:
@@ -88,58 +100,23 @@ def run_matching(
     user: UserInDB = Depends(get_current_user_dep),
     _rl: None = Depends(rate_limit("ENRUTA_WRITE_RATE_LIMIT", "10/minute")),
 ):
-    """Encola ejecución del matching engine (async, idempotente por scope/key).
-
-    Operación sensible. En producción deshabilitada por defecto; habilitar con
-    ENRUTA_ENABLE_MATCH_RUN=true o usar usuario admin.
-    """
+    """Encola ejecuci?n del matching engine (async, idempotente por scope/key)."""
     if not _match_run_enabled() and user.tipo != "admin":
         raise HTTPException(status_code=403, detail="match_run_disabled")
 
     req = payload or MatchRunRequest()
-    scope = (req.scope or "global").strip() or "global"
-    idempotency_key = (req.idempotency_key or "").strip() or None
-    params = {
-        "max_detour_pct": req.max_detour_pct,
-        "max_detour_km": req.max_detour_km,
-        "top_k": req.top_k,
-    }
-
-    with get_connection() as conn:
-        if idempotency_key:
-            existing = conn.execute(
-                """SELECT * FROM match_runs
-                   WHERE idempotency_key = ? AND status IN ('queued','running','done')
-                   ORDER BY id DESC LIMIT 1""",
-                (idempotency_key,),
-            ).fetchone()
-            if existing:
-                return _run_to_response(existing)
-        else:
-            existing = conn.execute(
-                """SELECT * FROM match_runs
-                   WHERE scope = ? AND status IN ('queued','running')
-                   ORDER BY id DESC LIMIT 1""",
-                (scope,),
-            ).fetchone()
-            if existing:
-                return _run_to_response(existing)
-
-        row = conn.execute(
-            """INSERT INTO match_runs (status, scope, created_by, idempotency_key, params_json, created_at)
-               VALUES ('queued', ?, ?, ?, ?, ?) RETURNING *""",
-            (scope, user.id, idempotency_key, json.dumps(params), utc_now()),
-        ).fetchone()
-
-    run = _run_to_response(row)
-    mode = os.getenv("ENRUTA_MATCH_RUN_MODE", "inline").strip().lower()
-    if mode == "worker":
-        return run
-    if background_tasks is not None:
-        background_tasks.add_task(execute_match_run, run.id, params)
-    else:
-        execute_match_run(run.id, params)
-    return run
+    run = enqueue_match_run(
+        created_by=user.id,
+        scope=(req.scope or "global").strip() or "global",
+        idempotency_key=(req.idempotency_key or "").strip() or None,
+        params={
+            "max_detour_pct": req.max_detour_pct,
+            "max_detour_km": req.max_detour_km,
+            "top_k": req.top_k,
+        },
+        background_tasks=background_tasks,
+    )
+    return _run_to_response(run)
 
 
 @router.get("/runs/{run_id}", response_model=MatchRunResponse)
@@ -148,20 +125,34 @@ def get_match_run(run_id: int, user: UserInDB = Depends(get_current_user_dep)):
         row = conn.execute("SELECT * FROM match_runs WHERE id = ?", (run_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Match run no encontrado")
+    d = dict(row)
+    if user.tipo != "admin" and d.get("created_by") != user.id:
+        raise HTTPException(status_code=403, detail="forbidden")
     return _run_to_response(row)
 
 
 @router.get("/runs", response_model=list[MatchRunResponse])
-def list_match_runs(user: UserInDB = Depends(get_current_user_dep)):
+def list_match_runs(
+    user: UserInDB = Depends(get_current_user_dep),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
     with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT * FROM match_runs ORDER BY id DESC LIMIT 50"
-        ).fetchall()
+        if user.tipo == "admin":
+            rows = conn.execute(
+                "SELECT * FROM match_runs ORDER BY id DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM match_runs WHERE created_by = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+                (user.id, limit, offset),
+            ).fetchall()
     return [_run_to_response(r) for r in rows]
 
 
 @router.post("/{match_id}/accept")
-def accept_match(match_id: int, user: UserInDB = Depends(get_current_user_dep)):
+def accept_match(match_id: int, request: Request, user: UserInDB = Depends(get_current_user_dep)):
     with get_connection() as conn:
         row = conn.execute(
             """SELECT m.*, o.transportista_id, d.productor_id
@@ -176,7 +167,13 @@ def accept_match(match_id: int, user: UserInDB = Depends(get_current_user_dep)):
         match_dict = dict(row)
         if user.id not in (match_dict["transportista_id"], match_dict["productor_id"]):
             raise HTTPException(status_code=403, detail="No eres parte de este match")
-        conn.execute("UPDATE matches SET estado = 'aceptado' WHERE id = ?", (match_id,))
+        prev = match_dict.get("estado")
+        now = __import__("datetime").datetime.now(__import__("datetime").UTC).isoformat()
+        conn.execute("UPDATE matches SET estado = 'aceptado', status_updated_at=?, accepted_at=COALESCE(accepted_at, ?) WHERE id = ?", (now, now, match_id))
+        cid = getattr(request.state, "correlation_id", None)
+        conn.execute("INSERT INTO match_status_history (match_id, from_status, to_status, actor_id, correlation_id) VALUES (?,?,?,?,?)", (match_id, prev, "aceptado", user.id, cid))
+        conn.execute("INSERT INTO audit_log (actor_id, actor_type, event, entity_type, entity_id, correlation_id, payload_json) VALUES (?,?,?,?,?,?,?)", (user.id, user.tipo, "match_accept", "match", match_id, cid, json.dumps({"from": prev, "to": "aceptado"})))
+    audit_integration(request, "logistics-l1/0.1", "ok", {"event": "match_accept", "match_id": match_id, "actor_id": user.id})
     return {"status": "aceptado", "match_id": match_id}
 
 
@@ -199,6 +196,72 @@ def _normalize_eval_body(body: dict, request: Request):
     correlation_id = request.headers.get("X-Correlation-Id") or request.headers.get("X-Request-Id") or (body.get("correlation_id") if isinstance(body, dict) else None) or str(uuid4())
     contract_version = (body.get("contract_version") if isinstance(body, dict) else None) or "logistics-l1/0.1"
     return body if isinstance(body, dict) else {}, correlation_id, contract_version, False
+
+
+@router.post("/{match_id}/status")
+def update_match_status(
+    match_id: int,
+    payload: MatchStatusUpdate,
+    request: Request,
+    user: UserInDB = Depends(get_current_user_dep),
+):
+    with get_connection() as conn:
+        row = conn.execute(
+            """SELECT m.*, o.transportista_id, d.productor_id
+               FROM matches m
+               JOIN ofertas o ON m.oferta_id = o.id
+               JOIN demandas d ON m.demanda_id = d.id
+               WHERE m.id = ?""",
+            (match_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Match no encontrado")
+        match_dict = dict(row)
+        if user.tipo != "admin" and user.id not in (match_dict["transportista_id"], match_dict["productor_id"]):
+            raise HTTPException(status_code=403, detail="No eres parte de este match")
+        prev = match_dict.get("estado")
+        allowed = {
+            "pendiente": {"aceptado","asignado","cancelado","en_transito"},
+            "propuesto": {"aceptado","asignado","cancelado","en_transito"},
+            "aceptado": {"asignado","en_transito","cancelado"},
+            "asignado": {"en_transito","cancelado"},
+            "en_transito": {"entregado","incidencia","cancelado"},
+            "incidencia": {"en_transito","entregado","cancelado"},
+            "entregado": set(),
+            "cancelado": set(),
+        }
+        allowed_prev = allowed.get(prev)
+        if allowed_prev is not None and payload.estado != prev and payload.estado not in allowed_prev:
+            raise HTTPException(status_code=409, detail=f"invalid_status_transition:{prev}->{payload.estado}")
+        now = __import__("datetime").datetime.now(__import__("datetime").UTC).isoformat()
+        extra_sets = ["status_updated_at=?"]
+        extra_params = [now]
+        if payload.estado == "aceptado":
+            extra_sets.append("accepted_at=COALESCE(accepted_at, ?)")
+            extra_params.append(now)
+        if payload.estado == "entregado":
+            extra_sets.append("delivered_at=COALESCE(delivered_at, ?)")
+            extra_params.append(now)
+        if payload.estado == "cancelado":
+            extra_sets.append("cancelled_at=COALESCE(cancelled_at, ?)")
+            extra_params.append(now)
+        conn.execute(f"UPDATE matches SET estado = ?, {', '.join(extra_sets)} WHERE id = ?", (payload.estado, *extra_params, match_id))
+        cid = getattr(request.state, "correlation_id", None)
+        conn.execute(
+            "INSERT INTO match_status_history (match_id, from_status, to_status, actor_id, correlation_id) VALUES (?,?,?,?,?)",
+            (match_id, prev, payload.estado, user.id, cid),
+        )
+        conn.execute(
+            "INSERT INTO audit_log (actor_id, actor_type, event, entity_type, entity_id, correlation_id, payload_json) VALUES (?,?,?,?,?,?,?)",
+            (user.id, user.tipo, "match_status_change", "match", match_id, cid, json.dumps({"from": prev, "to": payload.estado})),
+        )
+    audit_integration(
+        request,
+        "logistics-l1/0.1",
+        "ok",
+        {"event": "match_status_change", "match_id": match_id, "from": prev, "to": payload.estado, "actor_id": user.id},
+    )
+    return {"status": payload.estado, "match_id": match_id}
 
 
 def _weather_recommendation(hazard_level: str) -> str | None:

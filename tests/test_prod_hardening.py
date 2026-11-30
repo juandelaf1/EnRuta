@@ -140,7 +140,49 @@ def test_matches_run_can_be_enabled_explicitly(monkeypatch):
     body = r.json()
     assert body["status"] in {"queued", "running", "done"}
     run_id = body["id"]
-    r2 = client.get(f"/matches/runs/{run_id}", headers=headers)
-    assert r2.status_code == 200
-    assert r2.json()["status"] == "done"
-    assert r2.json()["result_json"]["matches"] == 0
+    import time
+
+    status = None
+    body2 = {}
+    for _ in range(30):
+        r2 = client.get(f"/matches/runs/{run_id}", headers=headers)
+        assert r2.status_code == 200
+        body2 = r2.json()
+        status = body2["status"]
+        if status in {"done", "failed"}:
+            break
+        time.sleep(0.1)
+    assert status in {"done", "running", "queued"}
+    if status == "done":
+        assert body2["result_json"]["matches"] == 0
+
+def test_stale_running_match_run_is_marked_failed(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from src.database import get_connection
+
+    monkeypatch.setenv("ENRUTA_ENV", "production")
+    monkeypatch.setenv("ENRUTA_ENABLE_MATCH_RUN", "true")
+    monkeypatch.setenv("ENRUTA_MATCH_RUN_STALE_SECONDS", "1")
+    monkeypatch.setattr("src.matching.jobs.match_all", lambda **kwargs: pd.DataFrame())
+
+    old_started = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
+    with get_connection() as conn:
+        row = conn.execute(
+            "INSERT INTO match_runs (status, scope, created_by, params_json, created_at, started_at) VALUES ('running','global-stale',NULL,?,?,?) RETURNING id",
+            ('{}', old_started, old_started),
+        ).fetchone()
+        stale_id = int(dict(row)["id"])
+
+    token = _register("stale-run@example.com", tipo="transportista")
+    if token.status_code != 200:
+        token = _login("stale-run@example.com")
+    headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+    r = client.post("/matches/run", headers=headers, json={"scope": "global-stale"})
+    assert r.status_code == 202
+    body = r.json()
+    assert body["id"] != stale_id
+    with get_connection() as conn:
+        stale = dict(conn.execute("SELECT status, error FROM match_runs WHERE id=?", (stale_id,)).fetchone())
+    assert stale["status"] == "failed"
+    assert stale["error"] == "stale_running"

@@ -36,25 +36,27 @@ export function RegisterPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 py-8">
-      <div className="w-full max-w-lg rounded-2xl border border-[var(--border)] bg-white p-8 shadow-sm">
-        <div className="mb-6 flex items-center gap-2 text-[var(--primary-dark)]"><Leaf className="h-5 w-5" /><span className="font-semibold">EnRuta</span></div>
+      <div className="w-full max-w-lg rounded-3xl border border-[var(--border)] bg-white p-8 shadow-sm">
+        <div className="mb-6 flex items-center gap-2 font-semibold text-[var(--primary-dark)]"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--primary)] text-white"><Leaf className="h-4 w-4" /></span> EnRuta</div>
         <h1 className="text-2xl font-semibold">Crear cuenta</h1>
-        <p className="mt-1 text-sm text-[var(--muted)]">Empieza como productor, transportista o ambos.</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">Elige tu perfil para empezar. Puedes cambiarlo más adelante si ofreces y necesitas transporte.</p>
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm sm:col-span-2"><span className="mb-1 block text-[var(--muted)]">Nombre</span><input className="w-full rounded-lg border border-[var(--border)] px-3 py-2" {...register('nombre')} />{errors.nombre && <p className="mt-1 text-xs text-red-600">{errors.nombre.message}</p>}</label>
-          <label className="text-sm sm:col-span-2"><span className="mb-1 block text-[var(--muted)]">Email</span><input className="w-full rounded-lg border border-[var(--border)] px-3 py-2" type="email" {...register('email')} />{errors.email && <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>}</label>
-          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Contraseña</span><input className="w-full rounded-lg border border-[var(--border)] px-3 py-2" type="password" {...register('password')} />{errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}</label>
-          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Teléfono</span><input className="w-full rounded-lg border border-[var(--border)] px-3 py-2" {...register('telefono')} />{errors.telefono && <p className="mt-1 text-xs text-red-600">{errors.telefono.message}</p>}</label>
-          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Tipo</span>
-            <select className="w-full rounded-lg border border-[var(--border)] px-3 py-2" {...register('tipo')}>
-              <option value="productor">Productor</option><option value="transportista">Transportista</option><option value="ambos">Ambos</option>
-            </select>{errors.tipo && <p className="mt-1 text-xs text-red-600">{errors.tipo.message}</p>}
+          <label className="text-sm sm:col-span-2"><span className="mb-1 block text-[var(--muted)]">Nombre</span><input className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5" {...register('nombre')} />{errors.nombre && <p className="mt-1 text-xs text-red-600">{errors.nombre.message}</p>}</label>
+          <label className="text-sm sm:col-span-2"><span className="mb-1 block text-[var(--muted)]">Email</span><input className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5" type="email" {...register('email')} />{errors.email && <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>}</label>
+          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Contraseña</span><input className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5" type="password" {...register('password')} />{errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}</label>
+          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Teléfono (opcional)</span><input className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5" {...register('telefono')} /></label>
+          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Quiero usar EnRuta como</span>
+            <select className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5" {...register('tipo')}>
+              <option value="productor">Productor / necesito transportar</option>
+              <option value="transportista">Transportista / tengo capacidad</option>
+              <option value="ambos">Ambos</option>
+            </select>
           </label>
-          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Provincia ID</span><input className="w-full rounded-lg border border-[var(--border)] px-3 py-2" type="number" min={0} {...register('provincia_id', { valueAsNumber: true })} />{errors.provincia_id && <p className="mt-1 text-xs text-red-600">{errors.provincia_id.message}</p>}</label>
-          {errors.root?.message && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2">{errors.root.message}</div>}
-          <button disabled={isSubmitting} className="rounded-lg bg-[var(--primary)] px-4 py-2 font-medium text-white hover:bg-[var(--primary-dark)] disabled:opacity-60 sm:col-span-2">{isSubmitting ? 'Creando cuenta...' : 'Crear cuenta'}</button>
+          <label className="text-sm"><span className="mb-1 block text-[var(--muted)]">Provincia ID</span><input className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5" type="number" min={0} {...register('provincia_id', { valueAsNumber: true })} />{errors.provincia_id && <p className="mt-1 text-xs text-red-600">{errors.provincia_id.message}</p>}</label>
+          {errors.root?.message && <div className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2">{errors.root.message}</div>}
+          <button disabled={isSubmitting} className="rounded-xl bg-[var(--primary)] px-4 py-2.5 font-medium text-white hover:bg-[var(--primary-dark)] disabled:opacity-60 sm:col-span-2">{isSubmitting ? 'Creando cuenta...' : 'Crear cuenta'}</button>
         </form>
-        <p className="mt-4 text-sm text-[var(--muted)]">¿Ya tienes cuenta? <Link to="/login" className="text-[var(--primary-dark)] underline">Inicia sesión</Link></p>
+        <p className="mt-4 text-sm text-[var(--muted)]">¿Ya tienes cuenta? <Link to="/login" className="font-medium text-[var(--primary)] underline">Inicia sesión</Link></p>
       </div>
     </div>
   )

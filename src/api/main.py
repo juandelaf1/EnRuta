@@ -1,15 +1,17 @@
 import logging
 import os
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from src.api.models import ProvinciaResponse
-from src.api.routes import auth, demandas, matches, ofertas, weather
+from src.api.routes import admin, analytics, auth, demandas, geo, matches, ofertas, provenance, weather
 from src.config import configure_logging, correlation_id_ctx
 from src.database import get_connection, init_db
 
@@ -42,6 +44,11 @@ async def lifespan(app: FastAPI):
     cors_origins = [o.strip() for o in os.getenv("ENRUTA_CORS_ORIGINS", "*").split(",") if o.strip()]
     if env == "production" and any(o == "*" for o in cors_origins):
         raise RuntimeError("ENRUTA_CORS_ORIGINS no puede ser '*' en producci?n.")
+    db_url = os.getenv("DATABASE_URL", "")
+    if env == "production" and db_url.startswith("sqlite"):
+        logging.getLogger(__name__).warning(
+            "DATABASE_URL apunta a SQLite en producci?n; se recomienda PostgreSQL gestionado + backups/restore validados."
+        )
     yield
 
 
@@ -99,6 +106,11 @@ app.add_middleware(
 
 @app.middleware("http")
 async def correlation_id_middleware(request: Request, call_next):
+    if request.url.path == "/metrics":
+        metrics_token = os.getenv("ENRUTA_METRICS_TOKEN", "").strip()
+        if metrics_token and request.headers.get("X-Metrics-Token") != metrics_token:
+            return JSONResponse(status_code=401, content={"detail": "metrics_unauthorized"})
+    started = time.perf_counter()
     cid = request.headers.get("X-Correlation-Id") or request.headers.get("X-Request-Id") or str(uuid.uuid4())
     request.state.correlation_id = cid
     token = correlation_id_ctx.set(cid)
@@ -107,19 +119,76 @@ async def correlation_id_middleware(request: Request, call_next):
     finally:
         correlation_id_ctx.reset(token)
     response.headers["X-Correlation-Id"] = cid
+    response.headers["X-Response-Time-ms"] = f"{(time.perf_counter() - started) * 1000:.2f}"
     # Security headers (básicos; HSTS solo si se fuerza vía edge/TLS)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
     if os.getenv("ENRUTA_HSTS", "").lower() == "true":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
     return response
+
+def _error_payload(code: str, message: str, detail=None, request: Request | None = None):
+    cid = getattr(getattr(request, "state", None), "correlation_id", None)
+    payload = {
+        "detail": detail if detail is not None else message,
+        "error": {
+            "code": code,
+            "message": message,
+            "correlation_id": cid,
+        },
+    }
+    if detail is not None and detail != message:
+        payload["error"]["detail"] = detail
+    return payload
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    detail = exc.detail
+    msg = detail if isinstance(detail, str) else "http_error"
+    code = f"http_{exc.status_code}"
+    if isinstance(detail, str) and ":" in detail and len(detail) < 120:
+        code = detail.split(":", 1)[0]
+    payload = _error_payload(code=code, message=msg, detail=detail, request=request)
+    return JSONResponse(status_code=exc.status_code, content=payload, headers=getattr(exc, "headers", None))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    payload = _error_payload(
+        code="validation_error",
+        message="Request validation failed",
+        detail=exc.errors(),
+        request=request,
+    )
+    return JSONResponse(status_code=422, content=payload)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logging.getLogger(__name__).exception("Unhandled error", exc_info=exc)
+    payload = _error_payload(
+        code="internal_error",
+        message="Internal server error",
+        detail="internal_error",
+        request=request,
+    )
+    return JSONResponse(status_code=500, content=payload)
+
 
 app.include_router(auth.router)
 app.include_router(ofertas.router)
 app.include_router(demandas.router)
 app.include_router(matches.router)
 app.include_router(weather.router)
+app.include_router(geo.router)
+app.include_router(analytics.router)
+app.include_router(provenance.router)
+app.include_router(admin.router)
 
 
 

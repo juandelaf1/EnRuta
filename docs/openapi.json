@@ -130,6 +130,138 @@
         }
       }
     },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Refresh",
+        "operationId": "refresh_auth_refresh_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_auth_logout_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/change-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change Password",
+        "operationId": "change_password_auth_change_password_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ofertas": {
       "get": {
         "tags": [
@@ -169,6 +301,23 @@
               "minimum": 0,
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "procedencia_tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Procedencia Tipo"
             }
           }
         ],
@@ -233,6 +382,94 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OfertaResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ofertas/public": {
+      "get": {
+        "tags": [
+          "ofertas"
+        ],
+        "summary": "List Ofertas Public",
+        "description": "Descubrimiento público: sin IDs internos de propietario ni coordenadas exactas.",
+        "operationId": "list_ofertas_public_ofertas_public_get",
+        "parameters": [
+          {
+            "name": "activas",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Activas"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "procedencia_tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Procedencia Tipo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfertaPublicResponse"
+                  },
+                  "title": "Response List Ofertas Public Ofertas Public Get"
                 }
               }
             }
@@ -332,6 +569,23 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "procedencia_tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Procedencia Tipo"
+            }
           }
         ],
         "responses": {
@@ -412,6 +666,94 @@
         }
       }
     },
+    "/demandas/public": {
+      "get": {
+        "tags": [
+          "demandas"
+        ],
+        "summary": "List Demandas Public",
+        "description": "Descubrimiento público: sin IDs internos de propietario ni coordenadas exactas.",
+        "operationId": "list_demandas_public_demandas_public_get",
+        "parameters": [
+          {
+            "name": "activas",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Activas"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "procedencia_tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Procedencia Tipo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DemandaPublicResponse"
+                  },
+                  "title": "Response List Demandas Public Demandas Public Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/demandas/{demanda_id}": {
       "get": {
         "tags": [
@@ -463,6 +805,46 @@
         "operationId": "list_matches_matches_get",
         "parameters": [
           {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "procedencia_tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Procedencia Tipo"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": true,
@@ -506,7 +888,7 @@
           "matches"
         ],
         "summary": "Run Matching",
-        "description": "Encola ejecución del matching engine (async, idempotente por scope/key).\n\nOperación sensible. En producción deshabilitada por defecto; habilitar con\nENRUTA_ENABLE_MATCH_RUN=true o usar usuario admin.",
+        "description": "Encola ejecuci?n del matching engine (async, idempotente por scope/key).",
         "operationId": "run_matching_matches_run_post",
         "parameters": [
           {
@@ -620,6 +1002,29 @@
         "operationId": "list_match_runs_matches_runs_get",
         "parameters": [
           {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": true,
@@ -684,6 +1089,65 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/matches/{match_id}/status": {
+      "post": {
+        "tags": [
+          "matches"
+        ],
+        "summary": "Update Match Status",
+        "operationId": "update_match_status_matches__match_id__status_post",
+        "parameters": [
+          {
+            "name": "match_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Match Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchStatusUpdate"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -930,6 +1394,596 @@
         }
       }
     },
+    "/geo/geocode": {
+      "get": {
+        "tags": [
+          "geo"
+        ],
+        "summary": "Geocode",
+        "description": "Geocodifica una localidad usando Nominatim (OSM). Uso interactivo.",
+        "operationId": "geocode_geo_geocode_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 120,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10,
+              "minimum": 1,
+              "default": 5,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/geo/nearby": {
+      "get": {
+        "tags": [
+          "geo"
+        ],
+        "summary": "Nearby",
+        "description": "Búsqueda de proximidad/cobertura real (GeoPandas+Shapely, fallback Haversine).",
+        "operationId": "nearby_geo_nearby_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Lon"
+            }
+          },
+          {
+            "name": "radio_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 200,
+              "exclusiveMinimum": 0,
+              "default": 25,
+              "title": "Radio Km"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(ofertas|demandas|productores|transportistas)$",
+              "default": "ofertas",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analytics/overview": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_analytics_overview_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analytics/export": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Export Analytics",
+        "description": "Exporta tablas a Parquet para analítica DuckDB (admin).",
+        "operationId": "export_analytics_analytics_export_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/provenance/sources": {
+      "get": {
+        "tags": [
+          "provenance"
+        ],
+        "summary": "List Sources",
+        "operationId": "list_sources_provenance_sources_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataSourceResponse"
+                  },
+                  "title": "Response List Sources Provenance Sources Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "provenance"
+        ],
+        "summary": "Create Source",
+        "operationId": "create_source_provenance_sources_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataSourceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/provenance/entity/{entity_type}/{entity_id}": {
+      "get": {
+        "tags": [
+          "provenance"
+        ],
+        "summary": "List Entity Provenance",
+        "operationId": "list_entity_provenance_provenance_entity__entity_type___entity_id__get",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntityProvenanceResponse"
+                  },
+                  "title": "Response List Entity Provenance Provenance Entity  Entity Type   Entity Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Users",
+        "operationId": "list_users_admin_users_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/audit-log": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Audit Log",
+        "operationId": "list_audit_log_admin_audit_log_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/matches/{match_id}/history": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Match History",
+        "operationId": "match_history_admin_matches__match_id__history_get",
+        "parameters": [
+          {
+            "name": "match_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Match Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -987,6 +2041,123 @@
   },
   "components": {
     "schemas": {
+      "DataSourceCreate": {
+        "properties": {
+          "source_key": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Source Key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Kind",
+            "default": "externo"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "metadata_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_key",
+          "name"
+        ],
+        "title": "DataSourceCreate"
+      },
+      "DataSourceResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source_key": {
+            "type": "string",
+            "title": "Source Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "metadata_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Json"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_key",
+          "name",
+          "kind"
+        ],
+        "title": "DataSourceResponse"
+      },
       "DemandaCreate": {
         "properties": {
           "origen_localidad": {
@@ -1045,6 +2216,45 @@
             ],
             "title": "Urgente",
             "default": 0
+          },
+          "procedencia_tipo": {
+            "type": "string",
+            "pattern": "^(observado|estimado|sintetico|simulado|mixto|real_node|calibrated_synthetic)$",
+            "title": "Procedencia Tipo",
+            "default": "estimado"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
           }
         },
         "type": "object",
@@ -1073,10 +2283,14 @@
           },
           "origen_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Origen Lat"
           },
           "origen_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Origen Lon"
           },
           "destino_localidad": {
@@ -1086,14 +2300,20 @@
           },
           "destino_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Destino Lat"
           },
           "destino_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Destino Lon"
           },
           "kg": {
             "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
             "title": "Kg"
           },
           "producto": {
@@ -1108,6 +2328,8 @@
           },
           "urgente": {
             "type": "integer",
+            "maximum": 1.0,
+            "minimum": 0.0,
             "title": "Urgente",
             "default": 0
           }
@@ -1122,6 +2344,120 @@
           "kg"
         ],
         "title": "DemandaEval"
+      },
+      "DemandaPublicResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "origen_localidad": {
+            "type": "string",
+            "title": "Origen Localidad"
+          },
+          "origen_lat_aprox": {
+            "type": "number",
+            "title": "Origen Lat Aprox"
+          },
+          "origen_lon_aprox": {
+            "type": "number",
+            "title": "Origen Lon Aprox"
+          },
+          "destino_localidad": {
+            "type": "string",
+            "title": "Destino Localidad"
+          },
+          "destino_lat_aprox": {
+            "type": "number",
+            "title": "Destino Lat Aprox"
+          },
+          "destino_lon_aprox": {
+            "type": "number",
+            "title": "Destino Lon Aprox"
+          },
+          "kg": {
+            "type": "number",
+            "title": "Kg"
+          },
+          "producto": {
+            "type": "string",
+            "title": "Producto"
+          },
+          "urgente": {
+            "type": "integer",
+            "title": "Urgente"
+          },
+          "activa": {
+            "type": "integer",
+            "title": "Activa"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "estimado (pricing_heuristico)"
+          },
+          "procedencia_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedencia Tipo",
+            "default": "estimado"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "origen_localidad",
+          "origen_lat_aprox",
+          "origen_lon_aprox",
+          "destino_localidad",
+          "destino_lat_aprox",
+          "destino_lon_aprox",
+          "kg",
+          "producto",
+          "urgente",
+          "activa"
+        ],
+        "title": "DemandaPublicResponse",
+        "description": "Resumen público para descubrimiento. Sin IDs internos de propietario ni coordenadas exactas."
       },
       "DemandaResponse": {
         "properties": {
@@ -1210,6 +2546,51 @@
             "type": "string",
             "title": "Procedencia",
             "default": "estimado (pricing_heuristico)"
+          },
+          "procedencia_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedencia Tipo",
+            "default": "estimado"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
           }
         },
         "type": "object",
@@ -1228,6 +2609,137 @@
           "activa"
         ],
         "title": "DemandaResponse"
+      },
+      "EntityProvenanceResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "type": "integer",
+            "title": "Entity Id"
+          },
+          "procedencia_tipo": {
+            "type": "string",
+            "title": "Procedencia Tipo"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Record Id"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "calibration_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Ref"
+          },
+          "calibration_params_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Params Json"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieved At"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity_type",
+          "entity_id",
+          "procedencia_tipo"
+        ],
+        "title": "EntityProvenanceResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1611,6 +3123,95 @@
             "type": "string",
             "title": "Procedencia",
             "default": "estimado (haversine*1.3, pricing_heuristico)"
+          },
+          "procedencia_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedencia Tipo",
+            "default": "estimado"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "status_updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Updated At"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
           }
         },
         "type": "object",
@@ -1769,6 +3370,11 @@
               }
             ],
             "title": "Finished At"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "operacional:match_run"
           }
         },
         "type": "object",
@@ -1778,6 +3384,20 @@
           "scope"
         ],
         "title": "MatchRunResponse"
+      },
+      "MatchStatusUpdate": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "pattern": "^(pendiente|aceptado|asignado|en_transito|entregado|incidencia|cancelado)$",
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado"
+        ],
+        "title": "MatchStatusUpdate"
       },
       "OfertaCreate": {
         "properties": {
@@ -1835,6 +3455,45 @@
             "minimum": 0.0,
             "title": "Precio Sugerido",
             "default": 0
+          },
+          "procedencia_tipo": {
+            "type": "string",
+            "pattern": "^(observado|estimado|sintetico|simulado|mixto|real_node|calibrated_synthetic)$",
+            "title": "Procedencia Tipo",
+            "default": "estimado"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
           }
         },
         "type": "object",
@@ -1862,10 +3521,14 @@
           },
           "origen_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Origen Lat"
           },
           "origen_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Origen Lon"
           },
           "destino_localidad": {
@@ -1875,14 +3538,20 @@
           },
           "destino_lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Destino Lat"
           },
           "destino_lon": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Destino Lon"
           },
           "capacidad_disponible_kg": {
             "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
             "title": "Capacidad Disponible Kg"
           },
           "transportista": {
@@ -1892,6 +3561,8 @@
           },
           "capacidad_kg": {
             "type": "number",
+            "maximum": 100000.0,
+            "minimum": 0.0,
             "title": "Capacidad Kg",
             "default": 0
           },
@@ -1911,6 +3582,115 @@
           "capacidad_disponible_kg"
         ],
         "title": "OfertaEval"
+      },
+      "OfertaPublicResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "origen_localidad": {
+            "type": "string",
+            "title": "Origen Localidad"
+          },
+          "origen_lat_aprox": {
+            "type": "number",
+            "title": "Origen Lat Aprox"
+          },
+          "origen_lon_aprox": {
+            "type": "number",
+            "title": "Origen Lon Aprox"
+          },
+          "destino_localidad": {
+            "type": "string",
+            "title": "Destino Localidad"
+          },
+          "destino_lat_aprox": {
+            "type": "number",
+            "title": "Destino Lat Aprox"
+          },
+          "destino_lon_aprox": {
+            "type": "number",
+            "title": "Destino Lon Aprox"
+          },
+          "fecha": {
+            "type": "string",
+            "title": "Fecha"
+          },
+          "capacidad_disponible_kg": {
+            "type": "number",
+            "title": "Capacidad Disponible Kg"
+          },
+          "activa": {
+            "type": "integer",
+            "title": "Activa"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "estimado (pricing_heuristico)"
+          },
+          "procedencia_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedencia Tipo",
+            "default": "estimado"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "origen_localidad",
+          "origen_lat_aprox",
+          "origen_lon_aprox",
+          "destino_localidad",
+          "destino_lat_aprox",
+          "destino_lon_aprox",
+          "fecha",
+          "capacidad_disponible_kg",
+          "activa"
+        ],
+        "title": "OfertaPublicResponse",
+        "description": "Resumen público para descubrimiento. Sin IDs internos de propietario ni coordenadas exactas."
       },
       "OfertaResponse": {
         "properties": {
@@ -1977,6 +3757,51 @@
             "type": "string",
             "title": "Procedencia",
             "default": "estimado (pricing_heuristico)"
+          },
+          "procedencia_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedencia Tipo",
+            "default": "estimado"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
           }
         },
         "type": "object",
@@ -1996,6 +3821,28 @@
         ],
         "title": "OfertaResponse"
       },
+      "PasswordChange": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange"
+      },
       "ProvinciaResponse": {
         "properties": {
           "id": {
@@ -2013,6 +3860,11 @@
           "comunidad": {
             "type": "string",
             "title": "Comunidad"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "curado:ine_2024_coords"
           }
         },
         "type": "object",
@@ -2166,6 +4018,11 @@
           "nota": {
             "type": "string",
             "title": "Nota"
+          },
+          "procedencia": {
+            "type": "string",
+            "title": "Procedencia",
+            "default": "observado:reporte_usuario"
           }
         },
         "type": "object",

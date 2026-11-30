@@ -48,3 +48,18 @@ Validar EnRuta en operación real con actores, datos y flujo económico reales a
 - Logs/auditoría de eventos críticos.
 - Feedback cualitativo de actores.
 - Lista de bugs/bloqueos y decisiones.
+
+## Actualizaci?n Fase 5 (2026-11-27, auditor?a local)
+
+| Criterio | Estado | Nota |
+|---|---|---|
+| Seguridad auth/autorizaci?n | NO-GO/PARCIAL | JWT funcional; localStorage XSS risk; visibilidad p?blica ofertas/demandas por dise?o actual/tests |
+| Aislamiento datos | PARCIAL | Matches scoping OK; ofertas/demandas p?blicas por contrato actual |
+| Procedencia datos | NO-GO | Mayor?a demo/sint?tico; procedencia estructurada no migrada |
+| Backups/restore | BLOQUEADO EXTERNO | Postgres gestionado/backups no validados en prod |
+| Workers/jobs resiliencia | PARCIAL | Async/idempotente/stale handling; falta concurrencia/lease pruebas |
+| Infra prod (dominio/TLS/secrets) | BLOQUEADO EXTERNO | No provisionado |
+| Piloto actores/datos reales | NO-GO | Sin actores/operaciones reales verificadas |
+| E2E/a11y/QA | PARCIAL | Vitest/build OK; Playwright autenticado pendiente |
+
+**Decisi?n**: NO-GO para producci?n/piloto real. GO solo para staging/demo controlada con etiquetado demo/estimado.

@@ -170,3 +170,14 @@
 - [ ] Observabilidad básica: logs estructurados, métricas, alertas, error tracking.
 - [ ] CI con quality gates; imagen hardened; deploy reproducible con rollback.
 - [ ] Prueba de carga/smoke en staging; runbooks de operación/incidentes.
+
+## Actualizaci?n Fase 5 (2026-11-27)
+
+- **Auditor?a completa**: ver `docs/PHASE5_PRODUCTION_HARDENING_AUDIT.md`.
+- **Seguridad/visibilidad**: matriz creada; endpoints ofertas/demandas siguen p?blicos por contrato/tests actuales ? requiere decisi?n de producto antes de cambio.
+- **JWT**: auditor?a documentada; migraci?n cookies HttpOnly+CSRF/BFF pendiente.
+- **Matching/jobs**: stale-run handling a?adido (`ENRUTA_MATCH_RUN_STALE_SECONDS`, default 300) + test; falta concurrencia/heartbeat.
+- **L1**: contrato `logistics-l1/0.1` activo con tests; doc integraci?n `docs/CONTRATO_INTEGRACION_L1.md`; faltan idempotency/correlation expl?citos y prueba consumidor externo.
+- **Procedencia**: dise?o `real_node/calibrated_synthetic` documentado; migraci?n BD/API pendiente.
+- **Frontend**: React principal consolidado; faltan E2E autenticado, a11y completa, sync mapa lista?mapa.
+- **Go/No-Go**: NO-GO producci?n/piloto real; GO staging/demo controlada. Bloqueos externos: dominio/TLS/secrets/Postgres gestionado/backups/piloto real/gobernanza repo.

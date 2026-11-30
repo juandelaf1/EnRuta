@@ -11,14 +11,14 @@
 - **Actores sintéticos (simulación reproducible, seed 42):** productores, transportistas, ofertas y demandas generados en `pipeline.step3`. **No son registros reales** de MAPA/MITMA/empresas.
 - **Matching:** `src/matching/engine.py` — prefiltrado Haversine + refinamiento OSRM (driving) → desvío extra/km/% y score (urgencia + aprovechamiento). Estimaciones de coste/CO₂ heurísticas (`src/pricing.py`).
 - **Clima (Seam 1, verificado en vivo):** `src/weather/client.py` consume SkyCast `POST /api/v1/route-weather` (AEMET en España + fallback Open-Meteo) y aplica `adjust_route_by_weather`. Ver `docs/SKYCAST_INTEGRATION.md`.
-- **Interfaces/ops:** API FastAPI (`src/api`, auth JWT/bcrypt; contratos m2m opcionales con API key+scopes, rate limit in-memory u opcional Redis `REDIS_URL`, auditoría JSONL opcional `ENRUTA_AUDIT_FILE`, `/health`+`/ready`, OpenAPI snapshot) y dashboard **Dash** (`src/dashboard.py`). Persistencia **SQLite** dev (`data/enruta.db`); prod escalable con Postgres/secret manager según infraestructura. Plantilla: `docker-compose.prod.yml`.
+- **Interfaces/ops:** Plataforma web **React+Vite** (`frontend/`, auth/roles, ofertas/demandas/matches/mapa/analítica) + API **FastAPI** (`src/api`, JWT/bcrypt; contratos m2m opcionales con API key+scopes, rate limit in-memory u opcional Redis `REDIS_URL`, auditoría JSONL opcional `ENRUTA_AUDIT_FILE`, `/health`+`/ready`, OpenAPI snapshot). Dashboard **Dash** (`src/dashboard.py`) queda como **legado/interno**; la analítica de producto vive en la plataforma React (`/analitica`). Persistencia **SQLite** dev (`data/enruta.db`); prod escalable con Postgres/secret manager. Plantilla: `docker-compose.prod.yml`.
 - **Limitaciones:** actores/ofertas simulados (no operativo sin datos reales/partners); OSRM público sin SLA (fallback Haversine); coste/CO₂ = estimaciones. Métricas de negocio solo con datos observados.
 
 ## Visión / backlog (objetivo, no implementado)
 Backlog técnico (aplicado al producto logístico rural) — ver [`docs/VISION_Y_BACKLOG.md`](docs/VISION_Y_BACKLOG.md):
 - **GeoPandas + Shapely (+ PyProj):** proximidad/cobertura real, buffers/joins espaciales (“quién está cerca”), evolución de `geo/engine.py`/H3.
 - **DuckDB (+ Parquet):** capa analítica sobre rutas/matches/CO₂/KPIs (convive con SQLite).
-- **UI (decisión abierta, `UI=3` por ahora — conviven):** hoy **Dash** operativo; objetivo incorporar **Streamlit** como panel analítico/operativo (opciones: migrar/reemplazar Dash, Streamlit+FastAPI, o convivir) — *pendiente de decisión*.
+- **UI (decisión tomada):** plataforma principal **React+FastAPI**. Dash queda como herramienta interna/legada; **Streamlit no está implementado** y se retira del plan activo salvo necesidad concreta. Analítica operativa integrada en React (`/analitica`, role-aware).
 - **Datos/actores reales:** ingesta MAPA/MITMA/partners o carga operativa (**go/no-go** de producto operativo/vendible en modo real).
 - **Contrato logístico estable y acoplamiento Poolar (L1):** ver [`docs/CONTRATO_LOGISTICO_POOLAR.md`](docs/CONTRATO_LOGISTICO_POOLAR.md).
 
@@ -33,7 +33,8 @@ Backlog técnico (aplicado al producto logístico rural) — ver [`docs/VISION_Y
 | Datos/matching | pandas, SQLite (`data/enruta.db`) |
 | Georrouting | Haversine + OSRM (HTTP) |
 | API | FastAPI, Uvicorn, Pydantic, python-jose, bcrypt |
-| Dashboard | Dash, Plotly (Streamlit en backlog) |
+| Frontend | React, Vite, Tailwind, Recharts, MapLibre |
+| Dashboard legado | Dash, Plotly (interno/legado) |
 | Clima (seam) | SkyCast `/route-weather` (AEMET/Open-Meteo) vía `WeatherClient` |
 
 ## Uso rápido

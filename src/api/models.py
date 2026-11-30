@@ -18,6 +18,11 @@ class UserLogin(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class UserResponse(BaseModel):
     id: int
     email: EmailStr
@@ -44,6 +49,10 @@ class OfertaCreate(BaseModel):
     fecha: str = Field(default="", max_length=40)
     capacidad_disponible_kg: float = Field(gt=0, le=100000)
     precio_sugerido: float = Field(default=0, ge=0, le=1_000_000)
+    procedencia_tipo: str = Field(default="estimado", pattern="^(observado|estimado|sintetico|simulado|mixto|real_node|calibrated_synthetic)$")
+    source_id: int | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
 
 
 class OfertaResponse(BaseModel):
@@ -61,6 +70,30 @@ class OfertaResponse(BaseModel):
     activa: int
     ingreso_estimado_eur: float | None = None
     procedencia: str = "estimado (pricing_heuristico)"
+    procedencia_tipo: str | None = "estimado"
+    source_id: int | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
+
+
+class OfertaPublicResponse(BaseModel):
+    """Resumen público para descubrimiento. Sin IDs internos de propietario ni coordenadas exactas."""
+
+    id: int
+    origen_localidad: str
+    origen_lat_aprox: float
+    origen_lon_aprox: float
+    destino_localidad: str
+    destino_lat_aprox: float
+    destino_lon_aprox: float
+    fecha: str
+    capacidad_disponible_kg: float
+    activa: int
+    procedencia: str = "estimado (pricing_heuristico)"
+    procedencia_tipo: str | None = "estimado"
+    source_id: int | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
 
 
 # --- Demandas ---
@@ -74,6 +107,10 @@ class DemandaCreate(BaseModel):
     kg: float = Field(gt=0, le=100000)
     producto: str = Field(min_length=1, max_length=120)
     urgente: Literal[0, 1] = 0
+    procedencia_tipo: str = Field(default="estimado", pattern="^(observado|estimado|sintetico|simulado|mixto|real_node|calibrated_synthetic)$")
+    source_id: int | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
 
 
 class DemandaResponse(BaseModel):
@@ -93,6 +130,31 @@ class DemandaResponse(BaseModel):
     coste_tradicional_eur: float | None = None
     ahorro_eur: float | None = None
     procedencia: str = "estimado (pricing_heuristico)"
+    procedencia_tipo: str | None = "estimado"
+    source_id: int | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
+
+
+class DemandaPublicResponse(BaseModel):
+    """Resumen público para descubrimiento. Sin IDs internos de propietario ni coordenadas exactas."""
+
+    id: int
+    origen_localidad: str
+    origen_lat_aprox: float
+    origen_lon_aprox: float
+    destino_localidad: str
+    destino_lat_aprox: float
+    destino_lon_aprox: float
+    kg: float
+    producto: str
+    urgente: int
+    activa: int
+    procedencia: str = "estimado (pricing_heuristico)"
+    procedencia_tipo: str | None = "estimado"
+    source_id: int | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
 
 
 # --- Matches ---
@@ -109,10 +171,22 @@ class MatchResponse(BaseModel):
     ahorro_eur: float | None = None
     ingreso_transportista_eur: float | None = None
     procedencia: str = "estimado (haversine*1.3, pricing_heuristico)"
+    procedencia_tipo: str | None = "estimado"
+    source_id: int | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
+    status_updated_at: str | None = None
+    accepted_at: str | None = None
+    delivered_at: str | None = None
+    cancelled_at: str | None = None
 
 
 class MatchAccept(BaseModel):
     match_id: int
+
+
+class MatchStatusUpdate(BaseModel):
+    estado: str = Field(pattern="^(pendiente|aceptado|asignado|en_transito|entregado|incidencia|cancelado)$")
 
 
 class MatchRunRequest(BaseModel):
@@ -135,35 +209,36 @@ class MatchRunResponse(BaseModel):
     created_at: str | None = None
     started_at: str | None = None
     finished_at: str | None = None
+    procedencia: str = "operacional:match_run"
 
 
 # --- Evaluación stateless (acoplamiento Poolar L1) ---
 class OfertaEval(BaseModel):
     id: int
     origen_localidad: str = ""
-    origen_lat: float
-    origen_lon: float
+    origen_lat: float = Field(ge=-90, le=90)
+    origen_lon: float = Field(ge=-180, le=180)
     destino_localidad: str = ""
-    destino_lat: float
-    destino_lon: float
-    capacidad_disponible_kg: float
+    destino_lat: float = Field(ge=-90, le=90)
+    destino_lon: float = Field(ge=-180, le=180)
+    capacidad_disponible_kg: float = Field(gt=0, le=100000)
     transportista: str = ""
-    capacidad_kg: float = 0
+    capacidad_kg: float = Field(default=0, ge=0, le=100000)
     fecha: str = ""
 
 
 class DemandaEval(BaseModel):
     id: int
     origen_localidad: str = ""
-    origen_lat: float
-    origen_lon: float
+    origen_lat: float = Field(ge=-90, le=90)
+    origen_lon: float = Field(ge=-180, le=180)
     destino_localidad: str = ""
-    destino_lat: float
-    destino_lon: float
-    kg: float
+    destino_lat: float = Field(ge=-90, le=90)
+    destino_lon: float = Field(ge=-180, le=180)
+    kg: float = Field(gt=0, le=100000)
     producto: str = ""
     productor: str = ""
-    urgente: int = 0
+    urgente: int = Field(default=0, ge=0, le=1)
 
 
 class MatchEvaluateRequest(BaseModel):
@@ -245,6 +320,7 @@ class ReporteClimaticoResponse(BaseModel):
     alerta: str
     estado: str
     nota: str
+    procedencia: str = "observado:reporte_usuario"
 
 
 # --- Provincias ---
@@ -253,3 +329,39 @@ class ProvinciaResponse(BaseModel):
     nombre: str
     codigo: str
     comunidad: str
+    procedencia: str = "curado:ine_2024_coords"
+
+
+# --- Provenance ---
+class DataSourceCreate(BaseModel):
+    source_key: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=200)
+    kind: str = Field(default="externo", max_length=40)
+    url: str | None = Field(default=None, max_length=500)
+    metadata_json: dict | None = None
+
+
+class DataSourceResponse(BaseModel):
+    id: int
+    source_key: str
+    name: str
+    kind: str
+    url: str | None = None
+    metadata_json: dict | str | None = None
+    created_at: str | None = None
+
+
+class EntityProvenanceResponse(BaseModel):
+    id: int
+    entity_type: str
+    entity_id: int
+    procedencia_tipo: str
+    source_id: int | None = None
+    source_record_id: str | None = None
+    source_url: str | None = None
+    observed_at: str | None = None
+    model_version: str | None = None
+    calibration_ref: str | None = None
+    calibration_params_json: dict | str | None = None
+    retrieved_at: str | None = None
+    created_at: str | None = None

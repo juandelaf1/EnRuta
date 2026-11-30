@@ -1,106 +1,116 @@
-"""Proximidad/cobertura geoespacial (GeoPandas + Shapely).
+"""Proximidad/cobertura real con GeoPandas + Shapely (backlog P1).
 
-Aporta valor al producto ("quién está cerca / con capacidad al alcance"): buffers,
-búsqueda por radio y cobertura productor↔repartidor, usando CRS métrico para distancias.
-Mantiene compatibilidad: si faltan deps, los llamadores pueden usar el fallback Haversine
-en `geo.engine`.
+Funciones para "quién está cerca" y joins espaciales productor↔transportista.
+Fallback a Haversine cuando GeoPandas/Shapely no están disponibles.
 """
-
 from __future__ import annotations
 
-from typing import Any
+import pandas as pd
 
-try:
+from src.geo.engine import haversine
+
+
+def _to_gdf(df: pd.DataFrame, lat_col: str = "lat", lon_col: str = "lon", crs: str = "EPSG:4326"):
     import geopandas as gpd
     from shapely.geometry import Point
-    GEOPANDAS_AVAILABLE = True
-except Exception:  # pragma: no cover
-    gpd = None  # type: ignore
-    Point = None  # type: ignore
-    GEOPANDAS_AVAILABLE = False
 
-# WGS84 para entrada/salida; Web Mercator métrico para buffers/distancias (suficiente MVP España).
-CRS_WGS84 = "EPSG:4326"
-CRS_METRIC = "EPSG:3857"
+    work = df.copy()
+    work = work.dropna(subset=[lat_col, lon_col])
+    geometry = [Point(xy) for xy in zip(work[lon_col].astype(float), work[lat_col].astype(float), strict=False)]
+    return gpd.GeoDataFrame(work, geometry=geometry, crs=crs)
 
 
-def _require_geopandas() -> None:
-    if not GEOPANDAS_AVAILABLE:
-        raise RuntimeError("GeoPandas/Shapely no disponibles; instala geopandas, shapely, pyproj.")
+def puntos_en_radio(
+    lat: float,
+    lon: float,
+    candidatos: pd.DataFrame,
+    radio_km: float,
+    lat_col: str = "lat",
+    lon_col: str = "lon",
+) -> pd.DataFrame:
+    """Filtra candidatos dentro de radio_km del punto (lat,lon). Añade distance_km."""
+    if candidatos is None or candidatos.empty:
+        return pd.DataFrame()
+
+    try:
+        gdf = _to_gdf(candidatos, lat_col=lat_col, lon_col=lon_col)
+        import geopandas as gpd
+        from shapely.geometry import Point
+
+        center = gpd.GeoSeries([Point(lon, lat)], crs="EPSG:4326").to_crs("EPSG:3857")[0]
+        gdf_m = gdf.to_crs("EPSG:3857")
+        gdf_m["distance_km"] = gdf_m.geometry.distance(center) / 1000.0
+        out = gdf_m[gdf_m["distance_km"] <= float(radio_km)].copy()
+        out = out.sort_values("distance_km")
+        return pd.DataFrame(out.drop(columns="geometry"))
+    except Exception:
+        rows = []
+        for _, r in candidatos.iterrows():
+            d = haversine(lat, lon, float(r[lat_col]), float(r[lon_col]))
+            if d <= radio_km:
+                row = dict(r)
+                row["distance_km"] = round(d, 3)
+                rows.append(row)
+        return pd.DataFrame(rows).sort_values("distance_km") if rows else pd.DataFrame()
 
 
-def points_gdf(records: list[dict[str, Any]], lat: str = "lat", lon: str = "lon") -> gpd.GeoDataFrame:
-    """Crea un GeoDataFrame en WGS84 a partir de dicts con lat/lon."""
-    _require_geopandas()
-    if not records:
-        return gpd.GeoDataFrame(records, geometry=[], crs=CRS_WGS84)
-    geom = [Point(float(r[lon]), float(r[lat])) for r in records]
-    return gpd.GeoDataFrame(records, geometry=geom, crs=CRS_WGS84)
+def join_por_proximidad(
+    origenes: pd.DataFrame,
+    destinos: pd.DataFrame,
+    radio_km: float,
+    origen_lat: str = "lat",
+    origen_lon: str = "lon",
+    destino_lat: str = "lat",
+    destino_lon: str = "lon",
+    origen_id: str = "id",
+    destino_id: str = "id",
+) -> pd.DataFrame:
+    """Join espacial por buffer: pares origen-destino dentro de radio_km.
 
-
-def nearby(
-    origin_lat: float,
-    origin_lon: float,
-    candidates: list[dict[str, Any]],
-    radius_km: float,
-    lat: str = "lat",
-    lon: str = "lon",
-) -> list[dict[str, Any]]:
-    """Devuelve candidatos dentro de `radius_km` del origen (distancia en buffer métrico).
-
-    Añade `_distance_km` aproximada (en el CRS métrico). Si no hay geopandas, lanza
-    RuntimeError (el llamador debe hacer fallback a Haversine).
+    Devuelve columnas de ids y distance_km. Usa GeoPandas sjoin cuando disponible.
     """
-    _require_geopandas()
-    if not candidates or radius_km <= 0:
-        return []
-    cand = points_gdf(candidates, lat=lat, lon=lon).to_crs(CRS_METRIC)
-    origin = gpd.GeoDataFrame(
-        [{"_origin": 1}],
-        geometry=[Point(float(origin_lon), float(origin_lat))],
-        crs=CRS_WGS84,
-    ).to_crs(CRS_METRIC)
-    origin_geom = origin.geometry.iloc[0]
-    # filtro por buffer (cobertura) + distancia
-    buffered = origin_geom.buffer(radius_km * 1000.0)
-    within = cand[cand.geometry.within(buffered)].copy()
-    if within.empty:
-        return []
-    within["_distance_km"] = (within.geometry.distance(origin_geom) / 1000.0).round(3)
-    # soltar geometría para devolver dicts planos
-    cols = [c for c in within.columns if c != "geometry"]
-    return within[cols].to_dict(orient="records")
+    if origenes is None or destinos is None or origenes.empty or destinos.empty:
+        return pd.DataFrame()
+
+    try:
+        og = _to_gdf(origenes[[origen_id, origen_lat, origen_lon]].drop_duplicates(), lat_col=origen_lat, lon_col=origen_lon)
+        dg = _to_gdf(destinos[[destino_id, destino_lat, destino_lon]].drop_duplicates(), lat_col=destino_lat, lon_col=destino_lon)
+        og_m = og.to_crs("EPSG:3857")
+        dg_m = dg.to_crs("EPSG:3857")
+        og_m["geometry"] = og_m.geometry.buffer(float(radio_km) * 1000.0)
+        joined = dg_m.sjoin(og_m[[origen_id, "geometry"]], how="inner", predicate="within")
+        if joined.empty:
+            return pd.DataFrame(columns=[f"origen_{origen_id}", f"destino_{destino_id}", "distance_km"])
+        # distance real point-to-point
+        og_pts = og.to_crs("EPSG:3857").set_index(origen_id).geometry
+        joined["distance_km"] = joined.apply(
+            lambda r: r.geometry.distance(og_pts.loc[r[origen_id]]) / 1000.0, axis=1
+        )
+        out = joined[[origen_id, destino_id, "distance_km"]].copy()
+        out = out.rename(columns={origen_id: f"origen_{origen_id}", destino_id: f"destino_{destino_id}"})
+        return pd.DataFrame(out).sort_values("distance_km").reset_index(drop=True)
+    except Exception:
+        rows = []
+        for _, o in origenes.iterrows():
+            for _, d in destinos.iterrows():
+                dist = haversine(float(o[origen_lat]), float(o[origen_lon]), float(d[destino_lat]), float(d[destino_lon]))
+                if dist <= radio_km:
+                    rows.append({
+                        f"origen_{origen_id}": o[origen_id],
+                        f"destino_{destino_id}": d[destino_id],
+                        "distance_km": round(dist, 3),
+                    })
+        return pd.DataFrame(rows).sort_values("distance_km").reset_index(drop=True) if rows else pd.DataFrame()
 
 
-def coverage_summary(
-    origins: list[dict[str, Any]],
-    targets: list[dict[str, Any]],
-    radius_km: float,
-    origin_lat: str = "lat",
-    origin_lon: str = "lon",
-    target_lat: str = "lat",
-    target_lon: str = "lon",
-) -> dict[str, Any]:
-    """Resumen de cobertura: cuántos orígenes tienen >=1 objetivo a `radius_km`.
-
-    Útil para “productor con repartidor cerca”. Devuelve conteos y ratio (sin métricas falsas
-    sobre demanda real; es una medida geométrica sobre el conjunto dado).
-    """
-    _require_geopandas()
-    if not origins or not targets or radius_km <= 0:
-        return {"origins": len(origins), "targets": len(targets), "covered": 0, "coverage_ratio": 0.0, "radius_km": radius_km}
-    tgt = points_gdf(targets, lat=target_lat, lon=target_lon).to_crs(CRS_METRIC)
-    org = points_gdf(origins, lat=origin_lat, lon=origin_lon).to_crs(CRS_METRIC)
-    # buffer de targets y join espacial (¿algún origen cae en cobertura de algún target?)
-    tgt_buf = tgt.copy()
-    tgt_buf["geometry"] = tgt_buf.geometry.buffer(radius_km * 1000.0)
-    joined = gpd.sjoin(org, tgt_buf[["geometry"]], how="inner", predicate="within")
-    covered = int(joined.index.nunique())
-    total = len(origins)
-    return {
-        "origins": total,
-        "targets": len(targets),
-        "covered": covered,
-        "coverage_ratio": round(covered / total, 4) if total else 0.0,
-        "radius_km": radius_km,
-    }
+def cobertura_km2(puntos: pd.DataFrame, radio_km: float, lat_col: str = "lat", lon_col: str = "lon") -> float:
+    """Área total cubierta por buffers (km²), unión de coberturas. GeoPandas/Shapely."""
+    if puntos is None or puntos.empty:
+        return 0.0
+    try:
+        gdf = _to_gdf(puntos, lat_col=lat_col, lon_col=lon_col).to_crs("EPSG:3857")
+        union = gdf.geometry.buffer(float(radio_km) * 1000.0).union_all()
+        return float(union.area / 1_000_000.0)
+    except Exception:
+        # Aproximación grosera sin geometría: n * pi*r^2 con solape ignorado (cota superior)
+        return float(len(puntos) * 3.141592653589793 * (radio_km ** 2))

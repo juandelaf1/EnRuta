@@ -6,6 +6,7 @@ import functools
 import pandas as pd
 
 from src.database import get_connection, read_sql
+from src.emissions import estimate_co2_kg
 from src.geo.engine import distancia_optima, haversine
 
 
@@ -132,7 +133,7 @@ def compute_matches(ofertas, demandas, max_detour_pct=20, max_detour_km=50, top_
         if row.get("urgente", False):
             score += 15
 
-        co2 = round(ruta_directa_km * 0.3 * 2.6 / 100, 2)
+        co2_info = estimate_co2_kg(ruta_directa_km)
 
         matches.append({
             "oferta_id": int(row["oferta_id"]),
@@ -145,7 +146,7 @@ def compute_matches(ofertas, demandas, max_detour_pct=20, max_detour_km=50, top_
             "extra_km": round(extra_km, 1),
             "detour_pct": round(detour_pct, 1),
             "score": round(score, 1),
-            "ahorro_co2_kg": co2,
+            "ahorro_co2_kg": co2_info["co2_kg"],
             "capacidad_usada_pct": round(cap_ratio * 100, 1),
             "fuente": "haversine_1.3x",
         })
@@ -192,8 +193,8 @@ def match_all(max_detour_pct=20, max_detour_km=50, top_k=2000):
         verbose=True,
     )
 
-    oferta_ids = [int(x) for x in ofertas["id"].dropna().tolist()] if "id" in ofertas.columns else []
-    demanda_ids = [int(x) for x in demandas["id"].dropna().tolist()] if "id" in demandas.columns else []
+    oferta_ids = tuple(int(x) for x in ofertas["id"].dropna().tolist()) if "id" in ofertas.columns else ()
+    demanda_ids = tuple(int(x) for x in demandas["id"].dropna().tolist()) if "id" in demandas.columns else ()
 
     with get_connection() as conn:
         # Scope delete to active sets being recomputed, avoiding unrelated pending rows.

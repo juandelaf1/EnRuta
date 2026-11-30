@@ -9,6 +9,7 @@ from src.api.auth import (
 )
 from src.api.deps import get_current_user_dep
 from src.api.models import (
+    PasswordChange,
     TokenResponse,
     UserLogin,
     UserRegister,
@@ -80,5 +81,21 @@ def logout(user: UserInDB = Depends(get_current_user_dep)):
         conn.execute(
             "UPDATE usuarios SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
             (user.id,),
+        )
+    return {"ok": True}
+
+
+@router.post("/change-password")
+def change_password(data: PasswordChange, user: UserInDB = Depends(get_current_user_dep)):
+    from src.api.auth import hash_password, verify_password
+    from src.database import get_connection
+
+    with get_connection() as conn:
+        row = conn.execute("SELECT password_hash FROM usuarios WHERE id = ?", (user.id,)).fetchone()
+        if not row or not verify_password(data.current_password, dict(row)["password_hash"]):
+            raise HTTPException(status_code=400, detail="invalid_current_password")
+        conn.execute(
+            "UPDATE usuarios SET password_hash = ?, token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
+            (hash_password(data.new_password), user.id),
         )
     return {"ok": True}

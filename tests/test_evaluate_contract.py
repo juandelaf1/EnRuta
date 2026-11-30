@@ -145,3 +145,18 @@ def test_evaluate_rejects_invalid_top_k(monkeypatch):
         json=_base_payload(top_k=0),
     )
     assert r.status_code == 422
+
+
+def test_evaluate_e2e_correlation_and_m2m(monkeypatch):
+    monkeypatch.setenv("ENRUTA_M2M_KEYS", "poolar:secret-test-key:logistics:evaluate")
+    cid = "cid-e2e-123"
+    r = client.post(
+        "/matches/evaluate",
+        headers={"X-API-Key": "secret-test-key", "X-Correlation-Id": cid},
+        json=_base_payload(),
+    )
+    assert r.status_code == 200
+    assert r.headers.get("X-Correlation-Id") == cid
+    body = r.json()
+    assert body["contract_version"] == "logistics-l1/0.1"
+    assert body["count"] >= 1

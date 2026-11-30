@@ -15,6 +15,7 @@ def test_health_has_contract():
     assert body["contract_version"] == "logistics-l1/0.1"
     assert "capabilities" in body
     assert body["capabilities"].get("matches_evaluate_stateless") is True
+    assert "X-Response-Time-ms" in r.headers
 
 
 def test_health_echoes_correlation_id():

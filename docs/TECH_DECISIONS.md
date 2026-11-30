@@ -47,3 +47,9 @@
 - DBs existentes con esquema ya creado: `alembic stamp <rev>` / `alembic stamp head` seg?n estado, luego `upgrade head`.
 - Postgres local: `docker compose --profile pg up -d postgis` (puerto host 5434), `DATABASE_URL=postgresql+psycopg://enruta:enruta_dev@localhost:5434/enruta`.
 - Worker durable: `ENRUTA_MATCH_RUN_MODE=worker` + `python -m src.workers.match_worker` (o servicio compose `worker`).
+
+## Conectividad rural (2026-11-30)
+
+- **Adoptar**: offline-first (cola local, sync diferido, idempotencia, procedencia `observado` con timestamp captura/sync), GPS móvil, BLE solo periféricos cercanos.
+- **Evitar por ahora**: Bluetooth P2P como canal principal; dependencia de conectividad continua para operación básica.
+- **Evaluar caso a caso**: SMS/LoRaWAN/satélite para mensajes críticos; ubicación tiempo real solo opt-in con consentimiento/minimización/retención.

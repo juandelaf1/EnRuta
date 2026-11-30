@@ -27,7 +27,7 @@ Para acoplamiento con Poolar, estandarizar/estabilizar estas capacidades (compat
 ### 3.1 Calcular matches logísticos (núcleo delegable)
 - **Persistido (autónomo):** `POST /matches/run` (ejecuta `match_all(top_k=500)`, auth usuario) → resumen `{matches, mejor_score, co2_total_kg}`; `GET /matches` lista matches persistidos.
 - **Stateless (L1, implementado):** `POST /matches/evaluate` (`MatchEvaluateRequest` → `MatchEvaluateResponse`, `contract_version="logistics-l1/0.1"`). Acepta lotes de **demandas+ofertas** + opciones (`max_detour_pct|km`, `top_k`, `include_weather`) y devuelve matches explicados **sin persistir**: `oferta_id, demanda_id, score, extra_km, detour_pct, ruta_original_km, ahorro_co2_kg, capacidad_usada_pct, coste/ahorro desglosado estimado, fuente, ruta, producto, procedencia`; con `include_weather=true` añade `weather_hazard/recomendacion_clima/weather_penalty_pct/summary/fuente/procedencia` por match (degradación por match si el proveedor falla). Núcleo: `src/matching/engine.compute_matches` (puro) + `geo/pricing` + `weather/client`.
-- **Pendiente L1:** endurecer semántica de procedencia/fuentes unificada cross-campo; definir adaptador Poolar (fuera de este repo).
+- **Pendiente L1:** normalizar procedencia/fuentes cross-campo en endpoints/contratos restantes; implementar adaptador Poolar en repo Poolar siguiendo `docs/INTEGRACION_POOLAR_L1.md` (fuera de este repo); espejo health/capabilities SkyCast (fuera).
 
 ### 3.2 Clima en ruta (ya integrable)
 - EnRuta consume SkyCast (`/api/v1/route-weather`); internamente `WeatherClient.get_route_weather` → `adjust_route_by_weather` (recomendación/penalización). Exponer/confirmar un endpoint de **riesgo climático por ruta** con el mismo shape (`hazard_level, duration_penalty_pct, summary, fuente, waypoints`) para que Poolar pueda adjuntarlo como evidencia.
@@ -53,4 +53,4 @@ Para acoplamiento con Poolar, estandarizar/estabilizar estas capacidades (compat
 4. **Hecho en EnRuta (2026-11-26):** `contract_version`/`capabilities` en `/health`. Pendiente espejo en SkyCast.
 5. Definir adaptador en Poolar (dominio `logistics`) que traduzca necesidad/capacidad ↔ demanda/oferta y consuma (2)-(4). **Sin duplicar** el motor.
 
-*Estado: L1 avanzado en EnRuta (evaluate stateless + coste + clima opcional + health capabilities + m2m D5); falta adaptador Poolar y normalización final de procedencia.*
+*Estado: L1 avanzado en EnRuta (evaluate stateless + coste + clima opcional + health capabilities + m2m D5 + E2E correlation/degradación/idempotencia + paquete integración `docs/INTEGRACION_POOLAR_L1.md` + runbook ops). Falta: adaptador Poolar en repo Poolar, normalización procedencia cross-campo restante, espejo health SkyCast.*
